@@ -15,8 +15,8 @@ Chat → validated App Spec (JSON) → one hardened template → live paid membe
 7. **Publish gate:** no publish unless the security check passes (see PLAN.md §7).
 8. **One config for pricing:** `src/config/plans.ts`. Never hard-code a price, limit or fee anywhere else. `docs/PRICING.md` is generated.
 9. **Never weaken a test, lint rule or check to make it pass.** Fix the cause.
-11. **Migrations are append-only:** once a migration is applied to the live project, never edit it; add a new file.
 10. **Ask first** before: adding a dependency not in the stack, schema changes after M1, deleting data, switching Stripe to live mode, changing a shared route.
+11. **Migrations are append-only:** once a migration is applied to the live project, never edit it; add a new file.
 
 ## Stack (fixed)
 Next.js 16 App Router (routing file is `proxy.ts`, not `middleware.ts`) + TypeScript strict (no `any`, `noUncheckedIndexedAccess`) · Tailwind + shadcn/ui with tokens from `design/tokens` · Supabase (Postgres, Auth, Storage) · Stripe Connect Express + Stripe Billing · Anthropic SDK (Sonnet build, Haiku edits/classify, prompt caching) · Zod · Vercel · Vitest · Playwright · Sentry · Resend · PostHog.
