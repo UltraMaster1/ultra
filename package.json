@@ -13,8 +13,9 @@
     "gen": "tsx scripts/gen-tokens.ts && tsx scripts/gen-pricing.ts",
     "gen:check": "tsx scripts/gen-tokens.ts --check && tsx scripts/gen-pricing.ts --check",
     "secrets": "./scripts/secret-scan.sh",
-    "check": "npm run gen:check && npm run typecheck && npm run lint && npm run test && npm run test:db && npm run secrets && npm run build && npm run e2e",
-    "e2e": "playwright test"
+    "check": "npm run gen:check && npm run typecheck && npm run lint && npm run test && npm run test:db && npm run secrets && npm run build && npm run e2e && npm run lighthouse",
+    "e2e": "playwright test",
+    "lighthouse": "./scripts/lighthouse.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "lighthouse": "^13.6.0",
     "postgres": "^4.1.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

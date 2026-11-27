@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // Titles and descriptions go in <head> for every client, not streamed into <body>: founders'
+  // apps must show correct link previews (WhatsApp, iMessage, Slack) and be read by every crawler.
+  htmlLimitedBots: /.*/,
   // Tailwind CSS v4 runs as a Turbopack loader. Without this rule no utilities are generated.
   turbopack: {
     rules: {
