@@ -51,9 +51,13 @@ test("the builder preview host may be framed only by the root domain; everything
   const normal = await request.get("/");
   expect(normal.headers()["x-frame-options"]).toBe("DENY");
   expect(normal.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
-  const preview = await request.get("/", { headers: { Host: "preview.ultraapps.com" } });
+  const { mintPreviewToken } = await import("../../src/lib/sites/preview-token");
+  const { TEST_PREVIEW_SECRET } = await import("../support/secrets");
+  const token = await mintPreviewToken("demo", TEST_PREVIEW_SECRET, 600);
+  const preview = await request.get(`/${token}`, { headers: { Host: "preview.ultraapps.com" } });
+  expect(preview.status()).toBe(200);
   expect(preview.headers()["x-frame-options"]).toBeUndefined();
-  expect(preview.headers()["content-security-policy"]).toBe("frame-ancestors https://getultra.com");
+  expect(preview.headers()["content-security-policy"]).toContain("frame-ancestors https://getultra.com");
 });
 
 test("design details: theme colour, font preloads, type scale and logo proportions", async ({ page }, info) => {

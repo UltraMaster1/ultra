@@ -60,9 +60,9 @@ export const SAMPLE_DRAFT_SPEC: AppSpec = {
   plans: SAMPLE_SPEC.plans.map((p) => (p.id === "yearly" ? { ...p, price: { placeholder: true as const, hint: "Set your yearly price" } } : p)),
 };
 
-export const SAMPLE_GATED_BODIES: Record<string, string> = {
+export const SAMPLE_GATED_BODIES: Record<string, Record<string, string>> = { demo: {
   welcome:
     "Welcome in. Each session is about **twenty minutes** and needs only a mat.\n\nHow to get the most from it:\n\n- Pick a regular time\n- Start with mobility\n- Skip anything that hurts",
   "mobility-1": "Begin seated. Roll the shoulders back five times, then *slowly* forward.\n\nMove through each pose at your own pace.",
   "four-week-plan": "Download the routine and print it on one page.",
-};
+} };

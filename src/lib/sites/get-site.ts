@@ -1,5 +1,5 @@
 import "server-only";
-import { AppSpec } from "@/lib/spec/schema";
+import { AppSpec, findPlaceholders } from "@/lib/spec/schema";
 import { SAMPLE_GATED_BODIES } from "@/lib/spec/sample";
 import { lookupSite } from "@/lib/sites/registry";
 
@@ -15,10 +15,14 @@ export async function getSite(slug: string, opts: { preview: boolean }): Promise
   if (site.status !== "published" && !opts.preview) return null;
   // Validate on read too: the renderer never trusts stored data.
   const parsed = AppSpec.safeParse(site.spec);
-  return parsed.success ? { ...site, spec: parsed.data } : null;
+  if (!parsed.success) return null;
+  // A live app can never show a placeholder: if one slipped through, refuse to serve it.
+  if (site.status === "published" && findPlaceholders(parsed.data).length > 0) return null;
+  return { ...site, spec: parsed.data };
 }
 
+/** Content bodies are scoped to their own app: one app's "welcome" is never another's. */
 export async function getGatedBody(slug: string, contentId: string): Promise<string | null> {
   if (!(await lookupSite(slug))) return null;
-  return SAMPLE_GATED_BODIES[contentId] ?? null;
+  return SAMPLE_GATED_BODIES[slug]?.[contentId] ?? null;
 }

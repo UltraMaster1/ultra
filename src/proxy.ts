@@ -1,38 +1,80 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { routeFor } from "@/lib/sites/host";
 import { lookupSite, pathExists } from "@/lib/sites/registry";
+import { verifyPreviewToken } from "@/lib/sites/preview-token";
 
 // Routes each request by host. The internal /sites tree is only reachable through this rewrite:
 // requested directly on the product host it is a 404, and the preview flag can't be forged
 // because it is always set here, never taken from the client.
 
 const PREVIEW_HEADER = "x-ultra-preview";
+const BASE_HEADER = "x-ultra-base";
+const INTERNAL = [PREVIEW_HEADER, BASE_HEADER, "x-nonce", "content-security-policy"];
+
+/** A strict per-request policy: scripts only with this request's nonce, nothing else loaded. */
+function contentSecurityPolicy(nonce: string, framedBy: string | null): string {
+  const dev = process.env.NODE_ENV === "development";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    // App colours are CSS variables in style attributes; attributes can't run code.
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    // Only the builder may frame its own preview; nothing else is ever framed.
+    `frame-ancestors ${framedBy ?? "'none'"}`,
+    "upgrade-insecure-requests",
+  ].join("; ");
+}
 
 export async function proxy(request: NextRequest) {
   const appsDomain = (process.env.APPS_DOMAIN ?? "ultraapps.com").toLowerCase();
-  const route = routeFor(request.headers.get("host") ?? "", request.nextUrl.pathname, appsDomain);
+  // *.localhost hosts are for development and the test suite only, never production traffic.
+  const allowLocalhost = process.env.NODE_ENV !== "production" || process.env.ALLOW_LOCALHOST_APPS === "1";
+  const route = routeFor(request.headers.get("host") ?? "", request.nextUrl.pathname, appsDomain, allowLocalhost);
   const headers = new Headers(request.headers);
-  headers.delete(PREVIEW_HEADER);
+  for (const h of INTERNAL) headers.delete(h);
+  const nonce = btoa(crypto.randomUUID());
+  const root = (process.env.ROOT_DOMAIN ?? "getultra.com").toLowerCase();
+  const csp = contentSecurityPolicy(nonce, route.kind === "preview" ? `https://${root}` : null);
+  headers.set("x-nonce", nonce);
+  headers.set("content-security-policy", csp);
 
   if (route.kind === "product") {
     if (request.nextUrl.pathname === "/sites" || request.nextUrl.pathname.startsWith("/sites/")) {
       return notFound();
     }
-    return NextResponse.next({ request: { headers } });
+    const res = NextResponse.next({ request: { headers } });
+    res.headers.set("content-security-policy", csp);
+    return res;
   }
   if (route.kind === "not-found") return notFound();
 
+  // The preview serves only the one app its signed, unexpired token names.
+  const slug = route.kind === "preview" ? await verifyPreviewToken(route.token, process.env.PREVIEW_SIGNING_SECRET) : route.slug;
+  if (!slug) return notFound();
+
   // Unknown app, unpublished app on a public address, or a page the app doesn't have: a real 404,
   // decided here because a streamed page can't change its status code later.
-  const site = await lookupSite(route.slug);
+  const site = await lookupSite(slug);
   if (!site || (route.kind === "app" && site.status !== "published") || !pathExists(site.spec, route.path)) {
     return notFound();
   }
 
   headers.set(PREVIEW_HEADER, route.kind === "preview" ? "1" : "0");
+  headers.set(BASE_HEADER, route.kind === "preview" ? `/${route.token}` : "");
   const url = request.nextUrl.clone();
-  url.pathname = `/sites/${route.slug}${route.path === "/" ? "" : route.path}`;
-  return NextResponse.rewrite(url, { request: { headers } });
+  url.pathname = `/sites/${slug}${route.path === "/" ? "" : route.path}`;
+  const res = NextResponse.rewrite(url, { request: { headers } });
+  res.headers.set("content-security-policy", csp);
+  if (route.kind === "preview") res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
 }
 
 // A complete, self-contained page (no app data, no scripts), so a missing address is a real 404

@@ -17,7 +17,7 @@ export function SiteFrame({ spec, base, preview, draft, children }: Props) {
     <div style={vars as React.CSSProperties} className="flex min-h-dvh flex-col bg-[var(--app-bg)] font-[family-name:var(--app-font-body)] text-[var(--app-fg)]">
       {preview && (
         <p className="bg-[var(--app-fg)] px-4 py-2 text-center text-sm text-[var(--app-bg)]">
-          Preview{draft ? " of your draft" : ""}. Only you can see this.
+          Private preview{draft ? " of your draft" : ""}. This link expires soon.
         </p>
       )}
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--app-bg)] focus:px-4 focus:py-2">
@@ -44,7 +44,7 @@ export function SiteFrame({ spec, base, preview, draft, children }: Props) {
       <footer className="border-t border-[var(--app-border)]">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 text-sm text-[var(--app-muted)] sm:flex-row sm:items-center sm:justify-between">
           <span>{spec.brand.tagline || spec.brand.name}</span>
-          <a href={`https://getultra.com/?ref=badge`} className="inline-flex min-h-11 items-center hover:text-[var(--app-fg)]" rel="noopener">
+          <a href={`${BRAND.productUrl}/?ref=badge`} className="inline-flex min-h-11 items-center hover:text-[var(--app-fg)]" rel="noopener">
             Built with {BRAND.name}
           </a>
         </div>

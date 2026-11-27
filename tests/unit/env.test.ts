@@ -7,6 +7,7 @@ const valid = {
   SUPABASE_SERVICE_ROLE_KEY: "service-key-0123456789abcdef",
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${Buffer.alloc(32, 7).toString("base64")}`,
   RESEND_API_KEY: "re_123",
+  PREVIEW_SIGNING_SECRET: "x".repeat(32),
 };
 
 describe("server env", () => {

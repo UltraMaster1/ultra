@@ -11,6 +11,7 @@ OUT="$(mktemp -d)"
 ROOT_DOMAIN=getultra.com APPS_DOMAIN=ultraapps.com SUPABASE_URL=https://lh.supabase.co \
 SUPABASE_ANON_KEY=anon-key-lighthouse-0123 SUPABASE_SERVICE_ROLE_KEY=service-key-lighthouse-0123 \
 SEND_EMAIL_HOOK_SECRET="v1,whsec_$(head -c 32 /dev/zero | base64)" RESEND_API_KEY=re_lighthouse \
+PREVIEW_SIGNING_SECRET=lighthouse-preview-secret-0123456789abcdef ALLOW_LOCALHOST_APPS=1 \
 npx next start -p "$PORT" >"$OUT/server.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true; rm -rf "$OUT"' EXIT

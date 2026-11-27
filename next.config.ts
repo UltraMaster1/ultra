@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 // Read at build time: Vercel builds with the production settings, so these match what runs.
-const root = (process.env.ROOT_DOMAIN ?? "getultra.com").toLowerCase();
 const apps = (process.env.APPS_DOMAIN ?? "ultraapps.com").toLowerCase();
 
 const common = [
@@ -34,16 +33,8 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         missing: [{ type: "host", value: PREVIEW_HOST }],
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-        ],
-      },
-      // The builder's live preview may be framed only by the builder itself.
-      {
-        source: "/:path*",
-        has: [{ type: "host", value: PREVIEW_HOST }],
-        headers: [{ key: "Content-Security-Policy", value: `frame-ancestors https://${root}` }],
+        // frame-ancestors lives in the per-request policy set by proxy.ts.
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
       },
     ];
   },

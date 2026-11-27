@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { routeFor } from "@/lib/sites/host";
 
-const r = (host: string, path = "/") => routeFor(host, path, "ultraapps.com");
+const r = (host: string, path = "/", allowLocalhost = true) => routeFor(host, path, "ultraapps.com", allowLocalhost);
+const TOKEN = `yoga.1900000000.${"a".repeat(43)}`;
 
 describe("host routing", () => {
   it("serves the product on the root domain and bare localhost", () => {
@@ -15,9 +16,20 @@ describe("host routing", () => {
     expect(r("demo.localhost:3000", "/")).toEqual({ kind: "app", slug: "demo", path: "/" });
   });
 
-  it("routes the preview host by its first path segment", () => {
-    expect(r("preview.ultraapps.com", "/yoga/members/welcome")).toEqual({ kind: "preview", slug: "yoga", path: "/members/welcome" });
-    expect(r("preview.ultraapps.com", "/yoga")).toEqual({ kind: "preview", slug: "yoga", path: "/" });
+  it("routes the preview host only through a token-shaped first segment", () => {
+    expect(r("preview.ultraapps.com", `/${TOKEN}/members/welcome`)).toEqual({ kind: "preview", token: TOKEN, path: "/members/welcome" });
+    expect(r("preview.ultraapps.com", `/${TOKEN}`)).toEqual({ kind: "preview", token: TOKEN, path: "/" });
+    expect(r("preview.ultraapps.com", "/yoga/members/welcome")).toEqual({ kind: "not-found" });
+  });
+
+  it("serves *.localhost only when allowed (dev and tests), never in production", () => {
+    expect(r("demo.localhost:3000", "/", false)).toEqual({ kind: "product" });
+    expect(r("demo.localhost:3000", "/", true)).toEqual({ kind: "app", slug: "demo", path: "/" });
+  });
+
+  it("refuses trailing-dot hosts instead of guessing", () => {
+    expect(r("yoga.ultraapps.com.")).toEqual({ kind: "not-found" });
+    expect(r("preview.ultraapps.com.", `/${TOKEN}`)).toEqual({ kind: "not-found" });
   });
 
   it("refuses reserved, malformed and nested hosts", () => {

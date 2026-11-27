@@ -4,4 +4,5 @@ export const BRAND = {
   description: "Describe your business. Get an app that’s already taking payments.",
   agencyName: "Ultra Studio",
   agencyUrl: "https://ultrasoftware.dev",
+  productUrl: "https://getultra.com",
 } as const;

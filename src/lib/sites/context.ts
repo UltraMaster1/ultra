@@ -12,12 +12,15 @@ export type SiteContext = { site: Site; preview: boolean; base: string; viewer: 
  * until sign-in exists.
  */
 export async function siteContext(slug: string, as?: string | string[]): Promise<SiteContext> {
-  const preview = (await headers()).get("x-ultra-preview") === "1";
+  const h = await headers();
+  const preview = h.get("x-ultra-preview") === "1";
   const site = await getSite(slug, { preview });
   if (!site) notFound();
   const planIds = site.spec.plans.map((p) => p.id);
   const viewer = preview && typeof as === "string" ? viewerFromPreviewParam(as, planIds) : { kind: "visitor" as const };
-  return { site, preview, base: preview ? `/${slug}` : "", viewer };
+  // Set only by proxy.ts (client copies are stripped): "/<signed token>" in the preview, else "".
+  const base = preview ? (h.get("x-ultra-base") ?? "").replace(/[^A-Za-z0-9_./-]/g, "") : "";
+  return { site, preview, base, viewer };
 }
 
 export function siteMetadata(ctx: SiteContext, title?: string) {

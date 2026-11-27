@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { TEST_PREVIEW_SECRET } from "./tests/support/secrets";
 
 const PORT = Number(process.env.E2E_PORT ?? 3301);
 const hookSecret = `v1,whsec_${Buffer.alloc(32, 7).toString("base64")}`;
@@ -28,6 +29,8 @@ export default defineConfig({
       SUPABASE_SERVICE_ROLE_KEY: "service-key-e2e-0123456789",
       SEND_EMAIL_HOOK_SECRET: hookSecret,
       RESEND_API_KEY: "re_e2e",
+      PREVIEW_SIGNING_SECRET: TEST_PREVIEW_SECRET,
+      ALLOW_LOCALHOST_APPS: "1",
     },
   },
 });

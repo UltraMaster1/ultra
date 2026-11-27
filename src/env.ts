@@ -23,6 +23,8 @@ const schema = z.object({
     // Standard Webhooks secrets are 24–64 random bytes; anything under 24 is a typo, not a secret.
     .refine((v) => Buffer.from(v.slice("v1,whsec_".length), "base64").length >= 24, "secret must be at least 24 bytes"),
   RESEND_API_KEY: z.string().startsWith("re_"),
+  // Signs private preview links (HMAC). At least 32 random characters; rotate to revoke all links.
+  PREVIEW_SIGNING_SECRET: z.string().min(32),
   EMAIL_FROM: z.string().min(3).default("Ultra <hello@getultra.com>"),
   ADMIN_USER_IDS: z
     .string()
