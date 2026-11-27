@@ -1,0 +1,50 @@
+{
+  "$source": "Mirrors src/styles.css of UltraMaster1/ultra-build-your-plan (ultrasoftware.dev) so the agency and the product read as one brand. Change it there first, then here, and log it in docs/DECISIONS.md.",
+  "font": {
+    "display": "\"Outfit\", \"Outfit Fallback\", ui-sans-serif, system-ui, sans-serif",
+    "sans": "\"Figtree\", \"Figtree Fallback\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+  },
+  "motion": {
+    "press": "120ms",
+    "quick": "220ms",
+    "settle": "420ms",
+    "ease-out": "cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "radius": { "sm": "8px", "md": "12px", "lg": "20px", "pill": "999px" },
+  "color": {
+    "light": {
+      "background": "#ffffff",
+      "foreground": "#1d1d1f",
+      "tile": "#f5f5f7",
+      "card": "#ffffff",
+      "muted": "#f5f5f7",
+      "muted-foreground": "#66666b",
+      "primary": "#0066cc",
+      "primary-foreground": "#ffffff",
+      "primary-hover": "#005bb5",
+      "accent-soft": "#e8f0fe",
+      "border": "#d2d2d7",
+      "input": "#86868b",
+      "ring": "#0066cc",
+      "success": "#0f7a43",
+      "danger": "#c0272d"
+    },
+    "dark": {
+      "background": "#000000",
+      "foreground": "#f5f5f7",
+      "tile": "#1c1c1e",
+      "card": "#1c1c1e",
+      "muted": "#1c1c1e",
+      "muted-foreground": "#98989d",
+      "primary": "#2997ff",
+      "primary-foreground": "#000000",
+      "primary-hover": "#4da6ff",
+      "accent-soft": "#0a2c52",
+      "border": "#38383a",
+      "input": "#78787d",
+      "ring": "#2997ff",
+      "success": "#3ddc97",
+      "danger": "#ff7b7b"
+    }
+  }
+}
