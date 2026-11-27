@@ -51,7 +51,8 @@ test("unknown apps and pages are real 404s; the internal tree is unreachable", a
 
 test("visitors see members content locked, and the gated text never reaches the page", async ({ page }) => {
   await page.goto(app("demo", "/members"));
-  await expect(page.getByText("Members only")).toHaveCount(3);
+  await expect(page.getByText("Members only")).toHaveCount(2);
+  await expect(page.getByText("Yearly only")).toHaveCount(1);
   await page.goto(app("demo", "/members/welcome"));
   await expect(page.getByText("This is for members.")).toBeVisible();
   expect(await page.content()).not.toContain("needs only a mat");
@@ -70,11 +71,11 @@ test("the preview shows each member state exactly", async ({ page }) => {
 
   await page.goto(await preview("/demo/members/four-week-plan?as=member:monthly"));
   await expect(page.getByText("This is part of a different plan.")).toBeVisible();
-  await expect(page.locator("#main")).toContainText("Join Yearly");
+  await expect(page.locator("#main")).toContainText("Switch to Yearly");
 
   await page.goto(await preview("/demo/members?as=lapsed"));
   await expect(page.getByText("Your membership has ended.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Rejoin" })).toBeVisible();
+  await expect(page.locator("#main").getByRole("link", { name: "Rejoin" })).toBeVisible();
 });
 
 test("join says plainly that payments aren't on yet, rather than faking a checkout", async ({ page }) => {

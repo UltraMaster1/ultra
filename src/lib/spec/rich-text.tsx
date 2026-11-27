@@ -2,10 +2,13 @@ import type { ReactNode } from "react";
 
 // Renders the spec's constrained markdown as React elements. No HTML string is ever produced or
 // injected: React escapes all text, and only https links survive (rel="nofollow noopener ugc").
+// Supports **bold**, *italic* (nestable), [text](https://…) with balanced parentheses in the URL,
+// and backslash escapes (\* \[ \] \\). Anything unmatched stays literal text.
 
-type Inline = { kind: "text" | "strong" | "em"; value: string } | { kind: "link"; value: string; href: string };
-
-const INLINE = /\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+export type Inline =
+  | { kind: "text"; value: string }
+  | { kind: "strong" | "em"; children: Inline[] }
+  | { kind: "link"; children: Inline[]; href: string };
 
 export function safeHttpsUrl(raw: string): string | null {
   try {
@@ -17,39 +20,107 @@ export function safeHttpsUrl(raw: string): string | null {
   }
 }
 
-export function parseInline(line: string): Inline[] {
-  const out: Inline[] = [];
-  let last = 0;
-  for (const m of line.matchAll(INLINE)) {
-    if (m.index > last) out.push({ kind: "text", value: line.slice(last, m.index) });
-    if (m[1] !== undefined) out.push({ kind: "strong", value: m[1] });
-    else if (m[2] !== undefined) out.push({ kind: "em", value: m[2] });
-    else if (m[3] !== undefined && m[4] !== undefined) {
-      const href = safeHttpsUrl(m[4]);
-      out.push(href ? { kind: "link", value: m[3], href } : { kind: "text", value: m[3] });
+/** Index of the next unescaped `marker` at or after `from`, or -1. */
+function findClosing(s: string, marker: string, from: number): number {
+  for (let i = from; i < s.length; i++) {
+    if (s[i] === "\\") {
+      i++;
+      continue;
     }
-    last = m.index + m[0].length;
+    if (s.startsWith(marker, i)) {
+      // A single * must not be the start of **.
+      if (marker === "*" && s[i + 1] === "*") {
+        i++;
+        continue;
+      }
+      return i;
+    }
   }
-  if (last < line.length) out.push({ kind: "text", value: line.slice(last) });
+  return -1;
+}
+
+/** End of a link URL starting at `from` (just after "("), honouring balanced parentheses. */
+function urlEnd(s: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < s.length; i++) {
+    const c = s[i];
+    if (c === " " || c === "\n") return -1;
+    if (c === "(") depth++;
+    else if (c === ")") {
+      if (depth === 0) return i;
+      depth--;
+    }
+  }
+  return -1;
+}
+
+export function parseInline(s: string): Inline[] {
+  const out: Inline[] = [];
+  let buf = "";
+  const flush = () => {
+    if (buf) out.push({ kind: "text", value: buf });
+    buf = "";
+  };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === "\\" && i + 1 < s.length && "*[]()\\".includes(s[i + 1]!)) {
+      buf += s[++i];
+      continue;
+    }
+    if (s.startsWith("**", i)) {
+      const end = findClosing(s, "**", i + 2);
+      if (end > i + 2) {
+        flush();
+        out.push({ kind: "strong", children: parseInline(s.slice(i + 2, end)) });
+        i = end + 1;
+        continue;
+      }
+    } else if (c === "*") {
+      const end = findClosing(s, "*", i + 1);
+      if (end > i + 1) {
+        flush();
+        out.push({ kind: "em", children: parseInline(s.slice(i + 1, end)) });
+        i = end;
+        continue;
+      }
+    } else if (c === "[") {
+      const close = findClosing(s, "]", i + 1);
+      if (close > i + 1 && s[close + 1] === "(") {
+        const end = urlEnd(s, close + 2);
+        if (end > close + 2) {
+          const href = safeHttpsUrl(s.slice(close + 2, end));
+          const children = parseInline(s.slice(i + 1, close));
+          flush();
+          // An unsafe URL keeps the link text and drops the link.
+          if (href) out.push({ kind: "link", children, href });
+          else out.push(...children);
+          i = end;
+          continue;
+        }
+      }
+    }
+    buf += c;
+  }
+  flush();
   return out;
 }
 
-function renderInline(line: string, key: string): ReactNode[] {
-  return parseInline(line).map((p, i) => {
+function render(nodes: Inline[], key: string): ReactNode[] {
+  return nodes.map((n, i) => {
     const k = `${key}-${i}`;
-    switch (p.kind) {
+    switch (n.kind) {
       case "strong":
-        return <strong key={k}>{p.value}</strong>;
+        return <strong key={k}>{render(n.children, k)}</strong>;
       case "em":
-        return <em key={k}>{p.value}</em>;
+        return <em key={k}>{render(n.children, k)}</em>;
       case "link":
         return (
-          <a key={k} href={p.href} rel="nofollow noopener noreferrer ugc" target="_blank" className="underline underline-offset-4 text-[var(--app-accent)]">
-            {p.value}
+          <a key={k} href={n.href} rel="nofollow noopener noreferrer ugc" target="_blank" className="underline underline-offset-4 text-[var(--app-accent)]">
+            {render(n.children, k)}
           </a>
         );
       default:
-        return <span key={k}>{p.value}</span>;
+        return n.value;
     }
   });
 }
@@ -62,16 +133,18 @@ export function RichText({ source }: { source: string }) {
         const lines = block.split("\n");
         if (lines.every((l) => l.startsWith("- "))) {
           return (
-            <ul key={i} className="my-4 list-disc space-y-2 pl-6">
+            <ul key={i} className="my-4 list-disc space-y-2 ps-6 first:mt-0 last:mb-0">
               {lines.map((l, j) => (
-                <li key={j}>{renderInline(l.slice(2), `${i}-${j}`)}</li>
+                <li key={j} dir="auto">
+                  {render(parseInline(l.slice(2)), `${i}-${j}`)}
+                </li>
               ))}
             </ul>
           );
         }
         return (
-          <p key={i} className="my-4">
-            {lines.flatMap((l, j) => (j === 0 ? renderInline(l, `${i}-${j}`) : [<br key={`br-${i}-${j}`} />, ...renderInline(l, `${i}-${j}`)]))}
+          <p key={i} dir="auto" className="my-4 first:mt-0 last:mb-0">
+            {lines.flatMap((l, j) => (j === 0 ? render(parseInline(l), `${i}-${j}`) : [<br key={`br-${i}-${j}`} />, ...render(parseInline(l), `${i}-${j}`)]))}
           </p>
         );
       })}

@@ -30,4 +30,29 @@ describe("theme", () => {
       else if (k !== "colorScheme") expect(v, k).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
+
+  it("auto mode follows the visitor with light-dark() of two AA palettes", () => {
+    const v = themeVars("#2563eb", "auto", "modern");
+    expect(v["--app-bg"]).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/i);
+    expect(v.colorScheme).toBe("light dark");
+  });
+
+  it("turns near-grey accents into a deliberate monochrome look", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const p = derivePalette("#808080", mode);
+      expect(p.accent).toBe(p.foreground);
+      expect(contrast(p.accentForeground, p.accent)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps text readable on every derived surface, for many accents", () => {
+    for (const accent of ["#ff0000", "#ffff00", "#00ffff", "#0000ff", "#ff00ff", "#00ff00", "#111111", "#fafafa", "#8b5cf6", "#f97316"]) {
+      for (const mode of ["light", "dark"] as const) {
+        const p = derivePalette(accent, mode);
+        expect(contrast(p.accentForeground, p.accent), `${accent} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(p.foreground, p.accentSoft), `${accent} ${mode} soft`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(p.muted, p.surface), `${accent} ${mode} muted`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });

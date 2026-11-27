@@ -13,8 +13,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function Home({ params, searchParams }: Props) {
   const ctx = await siteContext((await params).slug, (await searchParams).as);
   return (
-    <SiteFrame spec={ctx.site.spec} base={ctx.base} preview={ctx.preview} draft={ctx.site.status !== "published"}>
-      <Sections spec={ctx.site.spec} base={ctx.base} preview={ctx.preview} />
+    <SiteFrame spec={ctx.site.spec} nav={ctx.nav} viewer={ctx.viewer} preview={ctx.preview} draft={ctx.site.status !== "published"}>
+      <Sections spec={ctx.site.spec} nav={ctx.nav} viewer={ctx.viewer} preview={ctx.preview} />
     </SiteFrame>
   );
 }

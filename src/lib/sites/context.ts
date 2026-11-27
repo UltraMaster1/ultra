@@ -3,8 +3,10 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getSite, type Site } from "@/lib/sites/get-site";
 import { viewerFromPreviewParam, type Viewer } from "@/components/site/viewer";
+import { previewQuery, type Nav } from "@/components/site/nav";
+import { derivePalette } from "@/lib/spec/theme";
 
-export type SiteContext = { site: Site; preview: boolean; base: string; viewer: Viewer };
+export type SiteContext = { site: Site; preview: boolean; nav: Nav; viewer: Viewer };
 
 /**
  * Resolves the app for this request. The preview flag comes only from proxy.ts (which strips any
@@ -20,7 +22,7 @@ export async function siteContext(slug: string, as?: string | string[]): Promise
   const viewer = preview && typeof as === "string" ? viewerFromPreviewParam(as, planIds) : { kind: "visitor" as const };
   // Set only by proxy.ts (client copies are stripped): "/<signed token>" in the preview, else "".
   const base = preview ? (h.get("x-ultra-base") ?? "").replace(/[^A-Za-z0-9_./-]/g, "") : "";
-  return { site, preview, base, viewer };
+  return { site, preview, nav: { base, query: previewQuery(preview, as) }, viewer };
 }
 
 export function siteMetadata(ctx: SiteContext, title?: string) {
@@ -35,10 +37,10 @@ export function siteMetadata(ctx: SiteContext, title?: string) {
 
 const XML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 
-/** Each app's own tab icon: its first letter on its accent colour, as an inline SVG (no request). */
+/** Each app's own tab icon: its first letter on its (contrast-checked) accent, as an inline SVG. */
 export function appIcon(name: string, accentHex: string): string {
   const letter = (Array.from(name.trim())[0] ?? "•").toUpperCase().replace(/[&<>"']/g, (c) => XML_ESCAPES[c] ?? c);
-  const fill = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : "#1d1d1f";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${fill}"/><text x="32" y="44" text-anchor="middle" font-family="system-ui,sans-serif" font-size="36" font-weight="700" fill="#fff">${letter}</text></svg>`;
+  const p = derivePalette(/^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : "#1d1d1f", "light");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${p.accent}"/><text x="32" y="44" text-anchor="middle" font-family="system-ui,sans-serif" font-size="36" font-weight="700" fill="${p.accentForeground}">${letter}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

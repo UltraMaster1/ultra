@@ -104,7 +104,13 @@ export const AppSpec = z
         ctx.addIssue({ code: "custom", path: ["content", i, "video"], message: "video content needs a video, and only video content has one" });
       }
     });
-    if (spec.sections.filter((s) => s.type === "hero").length > 1) ctx.addIssue({ code: "custom", path: ["sections"], message: "only one hero" });
+    // Exactly one hero, first: every app then has one h1, at the top, in the right heading order.
+    if (spec.sections[0]?.type !== "hero" || spec.sections.filter((s) => s.type === "hero").length !== 1) {
+      ctx.addIssue({ code: "custom", path: ["sections"], message: "the first section must be the only hero" });
+    }
+    if (spec.sections.filter((s) => s.type === "pricing").length > 1) {
+      ctx.addIssue({ code: "custom", path: ["sections"], message: "at most one pricing section" });
+    }
   });
 export type AppSpec = z.infer<typeof AppSpec>;
 

@@ -49,4 +49,12 @@ describe("server env", () => {
       expect(msg).not.toContain("secret-but-wrong");
     }
   });
+
+  it("refuses test-only switches on a real deploy", () => {
+    for (const k of ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS"]) {
+      expect(() => parseServerEnv({ ...valid, VERCEL_ENV: "production", [k]: "1" })).toThrow(k);
+      expect(() => parseServerEnv({ ...valid, VERCEL_ENV: "preview", [k]: "1" })).toThrow(k);
+      expect(() => parseServerEnv({ ...valid, [k]: "1" })).not.toThrow();
+    }
+  });
 });

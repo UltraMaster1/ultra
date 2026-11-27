@@ -86,13 +86,13 @@ M1 tests: for every table and every command, tenant A cannot touch tenant B; a f
 
 ```ts
 Placeholder = { placeholder: true, hint: string }            // must be replaced before publish
-Price      = { amountMinor: int(100..10_000_000) } | Placeholder
+Price      = { amountCents: int(100..10_000_000) } | Placeholder   // stored as amount_minor bigint
 AppSpec = {
   schemaVersion: 1,
-  brand: { name, tagline, tone: enum, palette: { accent: Hex (AA-checked), mode: enum }, typePairing: enum, imageryStyle: enum },
-  pages: { landing: { headline, subhead, sections: Section[] (≤8) }, about?: { body: RichText } },
+  brand: { name, tagline, tone: enum, palette: { accent: Hex (AA-derived), mode: 'light'|'dark'|'auto' }, typePairing: enum, imageryStyle: enum },
+  sections: Section[] (1..8)   // exactly one hero, first; at most one pricing
   plans: Plan[] (1..4) = { id, name, price: Price, currency: 'usd', interval: enum, features: string[] (≤8) },
-  content: GatedRef[] (≤50) = { id, title, kind: 'post'|'download'|'link'|'video', requiredPlanIds }  // NO bodies in the spec
+  content: GatedRef[] (≤50) = { id, title, summary?, kind: 'post'|'download'|'link'|'video', video?, requiredPlanIds }  // NO bodies in the spec
 }
 Section = hero | features | pricing | faq | cta | text           // no testimonial or stats types in v1
 video   = { provider: 'youtube'|'vimeo', id: /^[A-Za-z0-9_-]{6,20}$/ } // embed built from an id, never a URL

@@ -9,7 +9,7 @@ describe("rich text", () => {
     const out = html("Hello **bold** and *it*.\n\n- one\n- two\n\nSee [docs](https://example.com/a).");
     expect(out).toContain("<strong>bold</strong>");
     expect(out).toContain("<em>it</em>");
-    expect(out).toMatch(/<li><span>one<\/span><\/li>/);
+    expect(out).toMatch(/<li dir="auto">one<\/li>/);
     expect(out).toMatch(/<a href="https:\/\/example.com\/a" rel="nofollow noopener noreferrer ugc" target="_blank"/);
   });
 
@@ -31,9 +31,29 @@ describe("rich text", () => {
   it("parses inline parts", () => {
     expect(parseInline("a **b** c")).toEqual([
       { kind: "text", value: "a " },
-      { kind: "strong", value: "b" },
+      { kind: "strong", children: [{ kind: "text", value: "b" }] },
       { kind: "text", value: " c" },
     ]);
     expect(safeHttpsUrl("https://ok.com")).toBe("https://ok.com/");
+  });
+
+  it("nests emphasis inside bold and links", () => {
+    expect(html("**bold *both* bold**")).toContain("<strong>bold <em>both</em> bold</strong>");
+    expect(html("[**big** link](https://x.com)")).toContain("<strong>big</strong> link</a>");
+  });
+
+  it("honours backslash escapes", () => {
+    const out = html("2 \\* 3 = 6 and \\[not a link](https://x.com)");
+    expect(out).not.toContain("<em>");
+    expect(out).not.toContain("<a");
+    expect(out).toContain("2 * 3 = 6 and [not a link](https://x.com)");
+  });
+
+  it("keeps balanced parentheses in URLs", () => {
+    expect(html("[wiki](https://en.wikipedia.org/wiki/Yoga_(exercise)) after")).toContain('href="https://en.wikipedia.org/wiki/Yoga_(exercise)"');
+  });
+
+  it("leaves unmatched markers as text", () => {
+    expect(html("a * b ** c [d")).toContain("a * b ** c [d");
   });
 });

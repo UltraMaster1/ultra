@@ -48,8 +48,18 @@ export type Palette = {
 const LIGHT = { background: "#ffffff", foreground: "#1d1d1f", muted: "#66666b", surface: "#f5f5f7", border: "#d2d2d7" };
 const DARK = { background: "#000000", foreground: "#f5f5f7", muted: "#98989d", surface: "#1c1c1e", border: "#38383a" };
 
+/** Chroma (0–1): how far a colour is from grey. Below ~0.12 an accent reads as "disabled grey". */
+function chroma(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255) as Rgb;
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
 export function derivePalette(accentHex: string, mode: "light" | "dark"): Palette {
   const base = mode === "light" ? LIGHT : DARK;
+  // Black, white and greys become a deliberate monochrome look (ink buttons), not a muddy grey.
+  if (chroma(accentHex) < 0.12) {
+    return { ...base, accent: base.foreground, accentForeground: base.background, accentSoft: base.surface };
+  }
   // Light: darken until the accent reads as text on white (so white reads on it too).
   // Dark: lighten until it reads on black (so black reads on it too).
   const accent = mode === "light" ? adjust(accentHex, base.background, [0, 0, 0], 4.5) : adjust(accentHex, base.background, [255, 255, 255], 4.5);
@@ -65,21 +75,29 @@ const FONT_STACKS = {
   technical: { display: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', body: "var(--brand-font-sans)" },
 } as const;
 
-/** CSS custom properties for a generated app. Values are validated hex or fixed stacks, never user text. */
-export function themeVars(accentHex: string, mode: "light" | "dark", pairing: keyof typeof FONT_STACKS): Record<string, string> {
-  const p = derivePalette(accentHex, mode);
+const KEYS: [keyof Palette, string][] = [
+  ["background", "--app-bg"],
+  ["foreground", "--app-fg"],
+  ["muted", "--app-muted"],
+  ["surface", "--app-surface"],
+  ["border", "--app-border"],
+  ["accent", "--app-accent"],
+  ["accentForeground", "--app-accent-fg"],
+  ["accentSoft", "--app-accent-soft"],
+];
+
+/**
+ * CSS custom properties for a generated app. Values are validated hex, light-dark() pairs of
+ * validated hex, or fixed font stacks: never user text. "auto" follows the visitor's setting.
+ */
+export function themeVars(accentHex: string, mode: "light" | "dark" | "auto", pairing: keyof typeof FONT_STACKS): Record<string, string> {
   const f = FONT_STACKS[pairing];
-  return {
-    "--app-bg": p.background,
-    "--app-fg": p.foreground,
-    "--app-muted": p.muted,
-    "--app-surface": p.surface,
-    "--app-border": p.border,
-    "--app-accent": p.accent,
-    "--app-accent-fg": p.accentForeground,
-    "--app-accent-soft": p.accentSoft,
-    "--app-font-display": f.display,
-    "--app-font-body": f.body,
-    colorScheme: mode,
-  };
+  const light = derivePalette(accentHex, "light");
+  const dark = derivePalette(accentHex, "dark");
+  const vars: Record<string, string> = { "--app-font-display": f.display, "--app-font-body": f.body };
+  for (const [k, css] of KEYS) {
+    vars[css] = mode === "auto" ? `light-dark(${light[k]}, ${dark[k]})` : (mode === "light" ? light : dark)[k];
+  }
+  vars.colorScheme = mode === "auto" ? "light dark" : mode;
+  return vars;
 }

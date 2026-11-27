@@ -1,5 +1,6 @@
 import { SAMPLE_DRAFT_SPEC, SAMPLE_SPEC } from "@/lib/spec/sample";
 import type { AppSpec } from "@/lib/spec/schema";
+import { FIXTURES } from "@/lib/spec/fixtures";
 
 // The list of apps the template can serve. M2: the built-in samples. M5 replaces this module's
 // lookup with a cached database read, keeping the same signature for proxy.ts and the pages.
@@ -11,8 +12,13 @@ const SITES: Record<string, SiteRecord> = {
   "demo-draft": { slug: "demo-draft", status: "draft", spec: SAMPLE_DRAFT_SPEC },
 };
 
+// Edge-case fixtures for the test gates only. env.ts refuses ULTRA_FIXTURES in production deploys.
+const fixturesOn = () => process.env.ULTRA_FIXTURES === "1";
+
 export async function lookupSite(slug: string): Promise<SiteRecord | null> {
-  return SITES[slug] ?? null;
+  if (Object.hasOwn(SITES, slug)) return SITES[slug] ?? null;
+  const fx = fixturesOn() && Object.hasOwn(FIXTURES, slug) ? FIXTURES[slug] : undefined;
+  return fx ? { slug, status: "published", spec: fx } : null;
 }
 
 /**

@@ -31,6 +31,7 @@ export default defineConfig({
       RESEND_API_KEY: "re_e2e",
       PREVIEW_SIGNING_SECRET: TEST_PREVIEW_SECRET,
       ALLOW_LOCALHOST_APPS: "1",
+      ULTRA_FIXTURES: "1",
     },
   },
 });

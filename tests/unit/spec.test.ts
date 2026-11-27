@@ -78,4 +78,20 @@ describe("App Spec schema", () => {
     expect(findPlaceholders(SAMPLE_SPEC)).toEqual([]);
     expect(findPlaceholders(SAMPLE_DRAFT_SPEC).map((p) => p.path.join("."))).toEqual(["sections.0.subhead", "plans.1.price"]);
   });
+
+  it("requires exactly one hero, first", () => {
+    const noHero = clone(SAMPLE_SPEC);
+    noHero.sections = noHero.sections.filter((x) => x.type !== "hero");
+    expect(AppSpec.safeParse(noHero).success).toBe(false);
+    const late = clone(SAMPLE_SPEC);
+    late.sections.push(late.sections.shift()!);
+    expect(AppSpec.safeParse(late).success).toBe(false);
+  });
+
+  it("allows at most one pricing section", () => {
+    const two = clone(SAMPLE_SPEC);
+    const pricing = two.sections.find((x) => x.type === "pricing")!;
+    two.sections.push(structuredClone(pricing));
+    expect(AppSpec.safeParse(two).success).toBe(false);
+  });
 });

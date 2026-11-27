@@ -48,6 +48,11 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   if (d.NODE_ENV === "production" && (!d.ROOT_DOMAIN || !d.APPS_DOMAIN)) {
     throw new Error("Invalid or missing server environment variables: ROOT_DOMAIN, APPS_DOMAIN (required in production)");
   }
+  // Test-only switches must never reach a real deploy (Vercel sets VERCEL_ENV on every deploy).
+  const testOnly = ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS"].filter((k) => source[k] === "1");
+  if (source.VERCEL_ENV && testOnly.length) {
+    throw new Error(`Test-only switches are set on a deploy: ${testOnly.join(", ")}`);
+  }
   return {
     ...d,
     ROOT_DOMAIN: d.ROOT_DOMAIN ?? DEV_DEFAULTS.ROOT_DOMAIN,
