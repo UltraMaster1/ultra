@@ -11,6 +11,7 @@ import { verifyStandardWebhook } from "@/lib/webhook-signature";
 const payload = z.object({
   user: z.object({ email: z.email(), new_email: z.email().optional() }),
   email_data: z.object({
+    token: z.string().default(""),
     token_hash: z.string().min(1),
     token_hash_new: z.string().optional(),
     redirect_to: z.string(),
@@ -53,7 +54,12 @@ export async function POST(request: Request): Promise<Response> {
   for (const email of emails) {
     const sent = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        // Resend drops a repeat with the same key, so a retry after a timeout never sends twice.
+        "Idempotency-Key": `${webhookId}:${email.to}`,
+      },
       body: JSON.stringify({ from: env.EMAIL_FROM, to: [email.to], subject: email.subject, text: email.text }),
     });
     if (!sent.ok) {

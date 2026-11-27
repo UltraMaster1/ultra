@@ -17,7 +17,10 @@ const schema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
-  SEND_EMAIL_HOOK_SECRET: z.string().startsWith("v1,whsec_"),
+  SEND_EMAIL_HOOK_SECRET: z
+    .string()
+    .regex(/^v1,whsec_[A-Za-z0-9+/]+={0,2}$/)
+    .refine((v) => Buffer.from(v.slice("v1,whsec_".length), "base64").length >= 32, "secret must be at least 32 bytes"),
   RESEND_API_KEY: z.string().startsWith("re_"),
   EMAIL_FROM: z.string().min(3).default("Ultra <hello@getultra.com>"),
   ADMIN_USER_IDS: z

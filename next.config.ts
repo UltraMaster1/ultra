@@ -2,6 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  cacheComponents: true,
+  partialPrefetching: true,
+  // Tailwind CSS v4 runs as a Turbopack loader. Without this rule no utilities are generated.
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+    },
+  },
   async headers() {
     return [
       {

@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+
+test("home page renders the brand, with security headers and our own icon", async ({ page }) => {
+  const res = await page.goto("/");
+  expect(res?.status()).toBe(200);
+  const h = res!.headers();
+  expect(h["referrer-policy"]).toBe("no-referrer");
+  expect(h["x-content-type-options"]).toBe("nosniff");
+  expect(h["x-frame-options"]).toBe("DENY");
+  expect(h["x-powered-by"]).toBeUndefined();
+
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("taking payments");
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon.first()).toHaveAttribute("href", /icon\.svg/);
+  await expect(page.locator('link[rel="icon"][href*="favicon.ico"]')).toHaveCount(0);
+});
+
+test("headline uses the brand display font and nothing overflows the screen", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const font = await page.getByRole("heading", { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(font).toContain("Outfit");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});
+
+test("email hook refuses unsigned and forged requests", async ({ request }) => {
+  const unsigned = await request.post("/api/auth/email-hook", { data: {} });
+  expect(unsigned.status()).toBe(401);
+  const forged = await request.post("/api/auth/email-hook", {
+    data: {},
+    headers: { "webhook-id": "m", "webhook-timestamp": String(Math.floor(Date.now() / 1000)), "webhook-signature": `v1,${"A".repeat(43)}=` },
+  });
+  expect(forged.status()).toBe(401);
+});
+
+test("body text uses the brand text font", async ({ page }) => {
+  await page.goto("/");
+  const font = await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(font).toContain("Figtree");
+});
+
+test("Tailwind utilities are generated (muted text uses the token colour)", async ({ page }) => {
+  await page.goto("/");
+  const color = await page.getByText("Coming soon.").evaluate((el) => getComputedStyle(el).color);
+  // --muted-foreground: #66666b light / #98989d dark. Unstyled text would be the body colour.
+  expect(["rgb(102, 102, 107)", "rgb(152, 152, 157)"]).toContain(color);
+});

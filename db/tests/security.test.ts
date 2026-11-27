@@ -39,12 +39,26 @@ describe("row level security is on everywhere", () => {
 });
 
 describe("tenant isolation", () => {
+  const colOf = (t: string) => (t === "workspaces" ? "id" : t === "referrals" ? "referrer_workspace_id" : "workspace_id");
+
+  it("positive control: tenant A sees its own row in every tenant table", async () => {
+    for (const t of TENANT_TABLES) {
+      const rows = await as(s.userA, (tx) => tx.unsafe(`select 1 from public.${t} where ${colOf(t)} = $1`, [s.wsA]));
+      expect(rows.length, t).toBeGreaterThan(0);
+    }
+  });
+
   it("tenant B sees none of tenant A's rows in any table", async () => {
     for (const t of TENANT_TABLES) {
-      const col = t === "workspaces" ? "id" : t === "referrals" ? "referrer_workspace_id" : "workspace_id";
-      const rows = await as(s.userB, (tx) => tx.unsafe(`select 1 from public.${t} where ${col} = $1`, [s.wsA]));
+      const rows = await as(s.userB, (tx) => tx.unsafe(`select 1 from public.${t} where ${colOf(t)} = $1`, [s.wsA]));
       expect(rows.length, t).toBe(0);
     }
+  });
+
+  it("every tenant table is covered by the isolation tests", async () => {
+    const all = await sql`select tablename from pg_tables where schemaname = 'public'`;
+    const covered = new Set<string>([...TENANT_TABLES, ...SERVICE_ONLY]);
+    expect(all.map((r) => r.tablename as string).filter((t) => !covered.has(t))).toEqual([]);
   });
 
   it("tenant A does see its own rows", async () => {

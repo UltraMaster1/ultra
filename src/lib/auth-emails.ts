@@ -5,6 +5,7 @@ import { isAllowedRedirect } from "@/lib/webhook-signature";
 export type AuthEmailPayload = {
   user: { email: string; new_email?: string | undefined };
   email_data: {
+    token: string;
     token_hash: string;
     token_hash_new?: string | undefined;
     redirect_to: string;
@@ -26,7 +27,7 @@ const SUBJECT: Record<AuthEmailPayload["email_data"]["email_action_type"], strin
 };
 
 export function buildAuthEmails(p: AuthEmailPayload, ctx: Ctx): AuthEmail[] {
-  const { email_action_type: type, token_hash, token_hash_new, redirect_to } = p.email_data;
+  const { email_action_type: type, token, token_hash, token_hash_new, redirect_to } = p.email_data;
   const redirect = isAllowedRedirect(redirect_to, ctx.rootDomain, ctx.appsDomain)
     ? redirect_to
     : `https://${ctx.rootDomain}/app`;
@@ -41,6 +42,11 @@ export function buildAuthEmails(p: AuthEmailPayload, ctx: Ctx): AuthEmail[] {
   };
   const text = (url: string) =>
     `${subject}\n\nOpen this link to continue:\n${url}\n\nIf you didn't ask for this, you can ignore this email.`;
+
+  // Reauthentication confirms a sensitive action with a one-time code, not a link.
+  if (type === "reauthentication") {
+    return [{ to: p.user.email, subject, text: `${subject}\n\nYour code: ${token}\n\nIt expires soon. If you didn't ask for this, change your password.` }];
+  }
 
   // Secure email change: Supabase sends two hashes. Per its Send Email Hook docs, the hash named
   // `token_hash_new` goes to the CURRENT address and `token_hash` goes to the NEW address.

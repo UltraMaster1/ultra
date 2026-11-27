@@ -5,7 +5,7 @@ const valid = {
   SUPABASE_URL: "https://abc.supabase.co",
   SUPABASE_ANON_KEY: "anon-key-0123456789abcdef",
   SUPABASE_SERVICE_ROLE_KEY: "service-key-0123456789abcdef",
-  SEND_EMAIL_HOOK_SECRET: "v1,whsec_abc",
+  SEND_EMAIL_HOOK_SECRET: `v1,whsec_${Buffer.alloc(32, 7).toString("base64")}`,
   RESEND_API_KEY: "re_123",
 };
 
@@ -25,6 +25,11 @@ describe("server env", () => {
 
   it("requires both domains in production", () => {
     expect(() => parseServerEnv({ ...valid, NODE_ENV: "production" })).toThrow(/ROOT_DOMAIN, APPS_DOMAIN/);
+  });
+
+  it("refuses an empty or short email hook secret", () => {
+    expect(() => parseServerEnv({ ...valid, SEND_EMAIL_HOOK_SECRET: "v1,whsec_" })).toThrow(/SEND_EMAIL_HOOK_SECRET/);
+    expect(() => parseServerEnv({ ...valid, SEND_EMAIL_HOOK_SECRET: "v1,whsec_dGVzdA==" })).toThrow(/SEND_EMAIL_HOOK_SECRET/);
   });
 
   it("refuses admin ids that are not UUIDs", () => {

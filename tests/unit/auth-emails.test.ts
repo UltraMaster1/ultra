@@ -4,7 +4,7 @@ import { buildAuthEmails, type AuthEmailPayload } from "@/lib/auth-emails";
 const ctx = { supabaseUrl: "https://abc.supabase.co", rootDomain: "getultra.com", appsDomain: "ultraapps.com", brandName: "Ultra" };
 const base = (over: Partial<AuthEmailPayload["email_data"]> = {}, user: AuthEmailPayload["user"] = { email: "a@x.test" }): AuthEmailPayload => ({
   user,
-  email_data: { token_hash: "h1", redirect_to: "https://getultra.com/app", email_action_type: "magiclink", ...over },
+  email_data: { token: "123456", token_hash: "h1", redirect_to: "https://getultra.com/app", email_action_type: "magiclink", ...over },
 });
 
 describe("auth emails", () => {
@@ -34,6 +34,21 @@ describe("auth emails", () => {
       ["new@x.test", "for-new"],
       ["old@x.test", "for-current"],
     ]);
+  });
+
+  it("every action type produces exactly the emails it should", () => {
+    const types = ["signup", "magiclink", "recovery", "invite", "email_change", "reauthentication"] as const;
+    for (const t of types) {
+      const emails = buildAuthEmails(base({ email_action_type: t, token_hash_new: "n" }, { email: "a@x.test", new_email: "b@x.test" }), ctx);
+      expect(emails.length, t).toBe(t === "email_change" ? 2 : 1);
+      expect(emails.every((e) => e.subject.includes("Ultra")), t).toBe(true);
+    }
+  });
+
+  it("reauthentication sends the one-time code and no link", () => {
+    const [e] = buildAuthEmails(base({ email_action_type: "reauthentication" }), ctx);
+    expect(e!.text).toContain("123456");
+    expect(e!.text).not.toMatch(/https:\/\//);
   });
 
   it("never puts user-controlled text other than the URL into the email", () => {

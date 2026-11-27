@@ -94,5 +94,14 @@ export async function seed(): Promise<Seed> {
     await sql`insert into public.stripe_accounts (workspace_id, stripe_account_id) values (${ws}, ${`acct_${randomUUID()}`})`;
   }
 
+  // One row for tenant A in every remaining tenant table, so isolation tests have something to hide.
+  const buyer = randomUUID();
+  await sql`insert into auth.users (id, email) values (${buyer}, ${`buyer-${buyer}@x.test`})`;
+  await sql`insert into public.app_members (app_id, workspace_id, user_id, stripe_status) values (${appA}, ${wsA}, ${buyer}, 'active')`;
+  await sql`insert into public.security_checks (app_id, workspace_id, version_id, passed) values (${appA}, ${wsA}, ${va!.id}, false)`;
+  await sql`insert into public.moderation_flags (app_id, workspace_id, category, decision, model) values (${appA}, ${wsA}, 'none', 'allow', 'test')`;
+  await sql`insert into public.audit_log (workspace_id, actor, action) values (${wsA}, ${userA}, 'seed')`;
+  await sql`insert into public.referrals (referrer_workspace_id, referred_workspace_id) values (${wsA}, ${wsB})`;
+
   return { userA, userB, member, wsA, wsB, appA, appB, versionA: va!.id as string, planA: pa!.id as string };
 }

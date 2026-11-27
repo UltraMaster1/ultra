@@ -9,8 +9,14 @@ describe("money", () => {
     expect(platformFeeCents(0, 500)).toBe(0);
   });
 
-  it("is exact on large amounts", () => {
-    expect(platformFeeCents(9_999_999_99, 100)).toBe(9_999_999);
+  it("is exact up to Stripe's largest charge, and refuses anything bigger", () => {
+    expect(platformFeeCents(99_999_999, 100)).toBe(999_999);
+    expect(() => platformFeeCents(100_000_000, 100)).toThrow();
+  });
+
+  it("keeps monthly totals safe integers", () => {
+    expect(Number.isSafeInteger(monthlyCostCents(99_999_999, 1_000_000_000_00, 10_000))).toBe(true);
+    expect(() => monthlyCostCents(0, Number.MAX_SAFE_INTEGER, 100)).toThrow();
   });
 
   it("refuses floats, negatives and bad rates", () => {

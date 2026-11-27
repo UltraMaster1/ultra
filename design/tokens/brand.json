@@ -10,7 +10,14 @@
     "settle": "420ms",
     "ease-out": "cubic-bezier(0.22, 1, 0.36, 1)"
   },
-  "radius": { "sm": "8px", "md": "12px", "lg": "20px", "pill": "999px" },
+  "radius": {
+    "sm": "8px",
+    "md": "10px",
+    "lg": "12px",
+    "xl": "12px",
+    "2xl": "16px",
+    "3xl": "20px"
+  },
   "color": {
     "light": {
       "background": "#ffffff",
@@ -27,7 +34,14 @@
       "input": "#86868b",
       "ring": "#0066cc",
       "success": "#0f7a43",
-      "danger": "#c0272d"
+      "danger": "#c0272d",
+      "tile-foreground": "#1d1d1f",
+      "card-foreground": "#1d1d1f",
+      "accent": "#0066cc",
+      "navy": "#111113",
+      "navy-foreground": "#f5f5f7",
+      "chip": "#ffffff",
+      "rating": "#8a6508"
     },
     "dark": {
       "background": "#000000",
@@ -44,7 +58,14 @@
       "input": "#78787d",
       "ring": "#2997ff",
       "success": "#3ddc97",
-      "danger": "#ff7b7b"
+      "danger": "#ff7b7b",
+      "tile-foreground": "#f5f5f7",
+      "card-foreground": "#f5f5f7",
+      "accent": "#2997ff",
+      "navy": "#1c1c1e",
+      "navy-foreground": "#f5f5f7",
+      "chip": "#2c2c2e",
+      "rating": "#ffd21f"
     }
   }
 }

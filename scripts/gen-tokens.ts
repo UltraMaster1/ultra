@@ -22,9 +22,9 @@ export function render(): string {
 :root {
   color-scheme: light;
 ${vars("", tokens.color.light)}
-${vars("font-", tokens.font)}
+${vars("brand-font-", tokens.font)}
 ${vars("motion-", tokens.motion)}
-${vars("radius-", tokens.radius)}
+${vars("brand-radius-", tokens.radius)}
 }
 
 @media (prefers-color-scheme: dark) {

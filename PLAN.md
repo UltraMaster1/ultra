@@ -14,15 +14,15 @@ Ultra turns a chat description of a business into a live, secure, paid membershi
 ## 2. Architecture
 
 ```
-  ultra.<tld>  (ROOT_DOMAIN)                     <slug>.ultraapps.<tld>  (APPS_DOMAIN, on Public Suffix List)
-  ├─ /            marketing (shared w/ site team) ├─ generated app: landing, pricing, sign-in,
+  getultra.com  (ROOT_DOMAIN)                    <slug>.ultraapps.com  (APPS_DOMAIN, on Public Suffix List)
+  ├─ /            product marketing               ├─ generated app: landing, pricing, sign-in,
   ├─ /pricing     from plans.ts                   │  member area, account
-  ├─ /studio      Ultra Studio (agency)           └─ custom domains (M7) → same renderer
-  ├─ /legal/*     trust pages
+  ├─ /legal/*     trust pages                     └─ custom domains (M7) → same renderer
+  │               (agency: ultrasoftware.dev, separate repo)
   ├─ /app/*       builder + dashboard (auth)       preview.ultraapps.<tld>  sandboxed, cookieless
   └─ /admin       owner only (allowlist + MFA)     iframe used by the builder for live preview
                      │
-   One Next.js app on Vercel Pro; middleware routes by host. /_sites/* returns 404 on ROOT_DOMAIN.
+   One Next.js 16 app on Vercel Pro; proxy.ts routes by host. /_sites/* returns 404 on ROOT_DOMAIN.
    Services: Anthropic (Sonnet/Haiku) · Supabase (Postgres+RLS, Auth, Storage) · Stripe (Connect + Billing)
              Resend (all auth + lifecycle email) · PostHog · Sentry
 ```
@@ -100,7 +100,7 @@ video   = { provider: 'youtube'|'vimeo', id: /^[A-Za-z0-9_-]{6,20}$/ } // embed 
 
 - Gated bodies live in `gated_content` (RLS) and files in **private Storage behind short-lived signed URLs**. Gated routes are dynamic, `no-store`, and never cached in shared caches.
 - **The publish gate walks the spec tree** for any remaining `Placeholder` values, and runs a **claim detector** over all copy for numbers and social-proof claims ("10,000 members", "#1", "rated", "trusted by"). Findings block publish until the founder confirms or edits them.
-- Imagery in v1: curated abstract and gradient art generated from the palette (no stock photos, no AI images of people). Founder uploads come in M5.75.
+- Imagery in v1: flat, palette-derived shapes and type-led layouts (no gradients, no stock photos, no AI images of people). Founder uploads come in M5.75. Founder uploads come in M5.75.
 
 ---
 
@@ -108,7 +108,7 @@ video   = { provider: 'youtube'|'vimeo', id: /^[A-Za-z0-9_-]{6,20}$/ } // embed 
 
 | Route | Who | What |
 |---|---|---|
-| `/`, `/pricing`, `/studio`, `/legal/*`, `/changelog` | public | Marketing (shared with the site team) |
+| `/`, `/pricing`, `/legal/*`, `/changelog` | public | Product marketing (agency site is ultrasoftware.dev) |
 | `/start` | anonymous | Describe your business → anonymous draft |
 | `/app`, `/app/[appId]/build`, `/app/[appId]/publish`, `/app/settings/billing` | founder | Builder, publish, dashboard, our billing |
 | `/admin` | owner (D14) | Admin panel |
@@ -160,7 +160,7 @@ Decided 2026-11-27: Ultra (this product) has its own repo, database and deploy a
 
 | Risk | Mitigation |
 |---|---|
-| Two sessions drift | One repo, shared files, DECISIONS.md (Q1) |
+| Product and agency drift apart | Shared tokens mirrored from the agency, DECISIONS.md, brand doc |
 | Wildcard subdomains need a domain and DNS | Buy ROOT_DOMAIN and APPS_DOMAIN early (Q2); dev uses `*.localhost` |
 | Chargebacks and negative balances | D7, D13, Radar, auto-flag |
 | AI cost abuse | §6 limits and kill switch |
@@ -181,7 +181,7 @@ Decided 2026-11-27: Ultra (this product) has its own repo, database and deploy a
 ## 10. Milestones (scope assignments from review included)
 
 - [x] **M0 Plan** — approved 2026-11-27
-- [ ] **M1 Foundation** — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
+- [ ] **M1 Foundation** (in review) — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
 - [ ] **M2 Template** — renderer for a sample spec, every state designed, sandboxed preview origin, Lighthouse 95+
 - [ ] **M3 AI builder** — clarify → streamed sectional build → section edits → **click-to-edit text in place** → caps, free-fix rules, kill switch
 - [ ] **M4 Payments** — Express onboarding (US), direct charges, checkout binding, access gating (§3.1), refunds, disputes, `charges_enabled` loss, gated content with signed URLs, e2e for each

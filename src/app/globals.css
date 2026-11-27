@@ -1,38 +1,75 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/*
+ * Same files and fallbacks as ultrasoftware.dev: one variable file per face holding weights
+ * 400–700 (Latin only), under the SIL Open Font License (public/fonts/*-OFL.txt). The
+ * "Fallback" faces are the visitor's Arial resized to the same metrics, so text never shifts
+ * when the real file arrives.
+ */
 @font-face {
   font-family: "Outfit";
   src: url("/fonts/outfit-latin-var.woff2") format("woff2");
-  font-weight: 100 900;
+  font-weight: 400 700;
+  font-style: normal;
   font-display: swap;
 }
-
 @font-face {
   font-family: "Figtree";
   src: url("/fonts/figtree-latin-var.woff2") format("woff2");
-  font-weight: 300 900;
+  font-weight: 400 700;
+  font-style: normal;
   font-display: swap;
+}
+@font-face {
+  font-family: "Outfit Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Helvetica"), local("Liberation Sans");
+  size-adjust: 99.6%;
+  ascent-override: 100.4%;
+  descent-override: 26.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Figtree Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Helvetica"), local("Liberation Sans");
+  size-adjust: 101.3%;
+  ascent-override: 93.8%;
+  descent-override: 24.7%;
+  line-gap-override: 0%;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-tile: var(--tile);
+  --color-tile-foreground: var(--tile-foreground);
   --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-navy: var(--navy);
+  --color-navy-foreground: var(--navy-foreground);
   --color-border: var(--border);
+  --color-chip: var(--chip);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-danger: var(--danger);
-  --font-display: var(--font-display);
-  --font-sans: var(--font-sans);
+  --color-destructive: var(--danger);
+  --color-rating: var(--rating);
+  --radius-sm: var(--brand-radius-sm);
+  --radius-md: var(--brand-radius-md);
+  --radius-lg: var(--brand-radius-lg);
+  --radius-xl: var(--brand-radius-xl);
+  --radius-2xl: var(--brand-radius-2xl);
+  --radius-3xl: var(--brand-radius-3xl);
+  --font-display: var(--brand-font-display);
+  --font-sans: var(--brand-font-sans);
 }
 
 @layer base {
@@ -42,14 +79,14 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: var(--font-sans);
+    font-family: var(--brand-font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
+    font-family: var(--brand-font-display);
   }
   :focus-visible {
     outline: 2px solid var(--color-ring);

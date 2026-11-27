@@ -21,16 +21,16 @@ Chat → validated App Spec (JSON) → one hardened template → live paid membe
 Next.js 16 App Router (routing file is `proxy.ts`, not `middleware.ts`) + TypeScript strict (no `any`, `noUncheckedIndexedAccess`) · Tailwind + shadcn/ui with tokens from `design/tokens` · Supabase (Postgres, Auth, Storage) · Stripe Connect Express + Stripe Billing · Anthropic SDK (Sonnet build, Haiku edits/classify, prompt caching) · Zod · Vercel · Vitest · Playwright · Sentry · Resend · PostHog.
 
 ## Design bar
-Apple restraint, Stripe clarity. One primary action per screen. Outfit for headings and Figtree for text (same as ultrasoftware.dev), scale 12/14/16/20/24/32/48, 8-pt grid, neutrals + one accent, full dark mode, motion 150–250 ms ease-out (respect reduced motion). Every state designed: empty, loading (skeletons), error (what happened + the fix), success, offline. Plain copy, verb buttons, no jargon. WCAG 2.2 AA, 44 px targets, 375 px first. Budgets: LCP < 2.5 s, CLS < 0.1, INP < 200 ms, Lighthouse 95+.
+Apple restraint, Stripe clarity. One primary action per screen. Outfit for headings and Figtree for text (same as ultrasoftware.dev), scale 12/14/16/20/24/32/48, 8-pt grid, neutrals + one accent, full dark mode, motion from the shared tokens: 120 ms for a press, 220 ms for a change, 420 ms only for a large settle, ease-out, and nothing under reduced motion. Every state designed: empty, loading (skeletons), error (what happened + the fix), success, offline. Plain copy, verb buttons, no jargon. WCAG 2.2 AA, 44 px targets, 375 px first. Budgets: LCP < 2.5 s, CLS < 0.1, INP < 200 ms, Lighthouse 95+.
 
 ## Alignment with the marketing-site session
 Shared truth: `docs/BRAND.md`, `design/tokens/`, `docs/PRICING.md` (generated), `docs/DECISIONS.md`. This product lives at getultra.com (its own repo, database and deploy). The agency, Ultra Studio, stays at ultrasoftware.dev in UltraMaster1/ultra-build-your-plan. Routes here: `/` product marketing, `/app` builder, `/legal/*`; generated apps on `{slug}.ultraapps.com`. Colors and fonts come from `design/tokens/brand.json`, which mirrors the agency site's `src/styles.css`. Conflict with these files → stop and ask the founder. Log every cross-team decision in DECISIONS.md with a date.
 
 ## Commands
-`npm run check` runs every gate: generated files fresh, typecheck, lint, unit tests, database tests (throwaway local Postgres), secret scan. `npm run gen` regenerates tokens.css and docs/PRICING.md.
+`npm run check` runs every gate: generated files fresh, typecheck, lint, unit tests, database tests (throwaway local Postgres), secret scan, production build, Playwright e2e at 375 px and 1440 px. Locally set `PW_CHANNEL=chrome` to use the installed Chrome. CI: `.github/workflows/check.yml`. `npm run gen` regenerates tokens.css and docs/PRICING.md.
 
 ## Process
-- Milestones in order (M0 → M6). End of each: typecheck, lint, unit, e2e all green → attacker agents (security red team, bug hunter, money auditor, design critic, perf/a11y auditor, integration checker) each in fresh context → every finding gets a failing test, then a fix → zero open findings → report → **stop for approval**.
+- Milestones in order (M0 → M6). End of each: generated files, typecheck, lint, unit, database, secret scan, production build and e2e all green (`npm run check`) → attacker agents (security red team, bug hunter, money auditor, design critic, perf/a11y auditor, integration checker) each in fresh context → every finding gets a failing test, then a fix → zero open findings → report → **stop for approval**.
 - Builders never review their own work.
 - Small commits, clear messages. Tests written with the feature, never later.
 - Every report ends with the milestone checklist (done / in progress / next).

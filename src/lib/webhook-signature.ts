@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isReservedSlug } from "@/config/reserved-slugs";
 
 // Standard Webhooks verification (used by Supabase Auth hooks).
 // Secret format: "v1,whsec_<base64>". Signature header: space-separated "v1,<base64>" entries.
@@ -29,14 +30,12 @@ export function verifyStandardWebhook(input: VerifyInput): boolean {
 
   return signatureHeader.split(" ").some((entry) => {
     const [version, sig] = entry.split(",");
-    if (version !== "v1" || !sig) return false;
+    // An HMAC-SHA256 in base64 is exactly 43 characters plus one "=" — anything else is junk.
+    if (version !== "v1" || !sig || !/^[A-Za-z0-9+/]{43}=$/.test(sig)) return false;
     const given = Buffer.from(sig, "base64");
     return given.length === expected.length && timingSafeEqual(given, expected);
   });
 }
-
-// Subdomains of the apps domain that are never a founder's app, so never a sign-in target.
-const NON_APP_LABELS = new Set(["www", "preview", "api", "admin", "app", "static", "cdn"]);
 
 /**
  * Only send people back to our own hosts: the root domain, or a generated app's subdomain.
@@ -54,6 +53,6 @@ export function isAllowedRedirect(url: string, rootDomain: string, appsDomain: s
   if (host === rootDomain) return appSlug === undefined;
   if (!host.endsWith(`.${appsDomain}`)) return false;
   const label = host.slice(0, -(appsDomain.length + 1));
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || NON_APP_LABELS.has(label)) return false;
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || isReservedSlug(label)) return false;
   return appSlug === undefined || label === appSlug;
 }

@@ -36,6 +36,11 @@ describe("verifyStandardWebhook", () => {
     expect(verifyStandardWebhook({ secret, id: "m", timestamp: future, signatureHeader: sign("m", future, body), body, nowSeconds: now })).toBe(false);
   });
 
+  it("rejects a valid signature with junk appended (malleability)", () => {
+    const good = sign("msg_1", ts, body);
+    expect(verifyStandardWebhook({ secret, id: "msg_1", timestamp: ts, signatureHeader: good + "!!!", body, nowSeconds: now })).toBe(false);
+  });
+
   it("rejects missing headers and junk", () => {
     expect(verifyStandardWebhook({ secret, id: null, timestamp: ts, signatureHeader: "v1,x", body, nowSeconds: now })).toBe(false);
     expect(verifyStandardWebhook({ secret, id: "m", timestamp: "abc", signatureHeader: "v1,x", body, nowSeconds: now })).toBe(false);
@@ -67,6 +72,8 @@ describe("isAllowedRedirect", () => {
       "https://-bad.ultraapps.com",
       "https://preview.ultraapps.com/x",
       "https://www.ultraapps.com",
+      "https://admin.ultraapps.com",
+      "https://ultra.ultraapps.com",
     ]) expect(ok(u), u).toBe(false);
   });
 
