@@ -43,8 +43,8 @@ export async function POST(request: Request): Promise<Response> {
     parsed.data.email_data.redirect_to,
     { rootDomain: env.ROOT_DOMAIN, appsDomain: env.APPS_DOMAIN },
     async (slug) => {
-      const { data } = await db.from("apps").select("id").eq("slug", slug).eq("status", "published").maybeSingle();
-      return data !== null;
+      const { data, error } = await db.rpc("is_published_slug", { p_slug: slug });
+      return !error && data === true;
     },
   );
 

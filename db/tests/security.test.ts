@@ -406,3 +406,19 @@ describe("red-team regressions (M1 review)", () => {
     expect(msg).toMatch(/sign in with an email/);
   });
 });
+
+describe("published-address lookup used by the email hook", () => {
+  it("is true only for a published app, and only callable by the service role", async () => {
+    const [app] = await sql`select slug, status from public.apps where id = ${s.appB}`;
+    await sql`update public.apps set status = 'published' where id = ${s.appB}`;
+    const yes = await as("service_role", (tx) => tx`select public.is_published_slug(${app!.slug}) as ok`);
+    expect(yes[0]!.ok).toBe(true);
+    await sql`update public.apps set status = 'draft' where id = ${s.appB}`;
+    const no = await as("service_role", (tx) => tx`select public.is_published_slug(${app!.slug}) as ok`);
+    expect(no[0]!.ok).toBe(false);
+    const none = await as("service_role", (tx) => tx`select public.is_published_slug('no-such-app') as ok`);
+    expect(none[0]!.ok).toBe(false);
+    expect(await refused(s.userA, (tx) => tx`select public.is_published_slug('x')`)).toMatch(/permission denied/);
+    await sql`update public.apps set status = ${app!.status} where id = ${s.appB}`;
+  });
+});

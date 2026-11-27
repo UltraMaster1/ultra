@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
+// Read at build time: Vercel builds with the production settings, so these match what runs.
 const root = (process.env.ROOT_DOMAIN ?? "getultra.com").toLowerCase();
+const apps = (process.env.APPS_DOMAIN ?? "ultraapps.com").toLowerCase();
 
 const common = [
   // Auth codes and tokens in URLs must never leak to third parties via the Referer header.
@@ -10,7 +12,7 @@ const common = [
   // No includeSubDomains/preload until both domains are verified to serve HTTPS everywhere.
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
-const PREVIEW_HOST = "preview\\..+";
+const PREVIEW_HOST = `preview\\.${apps.replaceAll(".", "\\.")}`;
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

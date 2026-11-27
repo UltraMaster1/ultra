@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isAllowedRedirect } from "@/lib/webhook-signature";
 
 /**
@@ -30,8 +31,14 @@ export function resendRequest(
     headers: {
       Authorization: `Bearer ${cfg.apiKey}`,
       "Content-Type": "application/json",
-      "Idempotency-Key": `${deliveryId}:${email.to}`.slice(0, 256),
+      // Same delivery + same recipient + same content = one email. If the content changes between
+      // retries (e.g. an app was unpublished), the key changes too, so Resend never rejects a retry.
+      "Idempotency-Key": `${deliveryId}:${contentHash(email)}:${email.to}`.slice(0, 256),
     },
     body: JSON.stringify({ from: cfg.from, to: [email.to], subject: email.subject, text: email.text }),
   };
+}
+
+function contentHash(email: { to: string; subject: string; text: string }): string {
+  return createHash("sha256").update(`${email.subject}\n${email.text}`).digest("hex").slice(0, 16);
 }

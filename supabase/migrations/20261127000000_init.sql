@@ -315,6 +315,7 @@ language sql immutable set search_path = '' as $$
   ])
   or s ~ '(^|-)(get|my|go|try|use|the)?(ultra|u1tra|ultr4|vltra)(s|app|apps|pay|hq|team|support|help|login|official)?($|-)'
   or s ~ '(^|-)(login|log-in|signin|sign-in|password|passwd|verify|verification|appleid|paypal|stripe)($|-)'
+  or s ~ '(ultra|u1tra|ultr4|vltra)(verify|billing|secure|security|account|accounts|admin|signin|login|support|help|pay|payment|payments|official|reset|wallet|bank|id|refund|recovery)|(verify|billing|secure|security|account|admin|signin|login|support|help|pay|payment|payments|official|reset|wallet|bank|refund)(ultra|u1tra|ultr4|vltra)|paypal|(^|-)stripe'
   or (s ~ '(^|-)(apple|google|microsoft|amazon|meta|facebook|instagram|whatsapp|chase|wellsfargo|bankofamerica)($|-)'
       and s ~ '(^|-)(support|help|billing|invoice|payment|payments|pay|secure|security|account|accounts|admin|official|reset|bank|wallet|refund|recovery|id)($|-)');
 $$;
@@ -443,6 +444,12 @@ begin
   update public.rate_limits set tokens = t - p_cost, updated_at = now() where key = p_key;
   return true;
 end;
+$$;
+
+-- Used by the auth email hook (service role) to check an app address is real and live.
+create function public.is_published_slug(p_slug text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.apps where slug = p_slug and status = 'published');
 $$;
 
 -- ───────────────────────── Privileges ─────────────────────────

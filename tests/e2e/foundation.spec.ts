@@ -69,3 +69,10 @@ test("design details: theme colour, font preloads, type scale and logo proportio
   expect(ratio).toBeGreaterThan(0.6);
   expect(ratio).toBeLessThan(0.85);
 });
+
+test("only the real preview host loses frame protection; look-alike preview hosts keep it", async ({ request }) => {
+  for (const host of ["preview.getultra.com", "preview.evil.com", "preview.ultraapps.com.evil.com"]) {
+    const res = await request.get("/", { headers: { Host: host } });
+    expect(res.headers()["x-frame-options"], host).toBe("DENY");
+  }
+});

@@ -29,9 +29,16 @@ describe("resendRequest", () => {
   it("sends one idempotency key per delivery and recipient", () => {
     const req = resendRequest({ to: "a@x.test", subject: "S", text: "T" }, "msg_1", { apiKey: "re_k", from: "Ultra <hi@getultra.com>" });
     const h = req.headers as Record<string, string>;
-    expect(h["Idempotency-Key"]).toBe("msg_1:a@x.test");
+    expect(h["Idempotency-Key"]).toMatch(/^msg_1:[0-9a-f]{16}:a@x\.test$/);
     expect(h.Authorization).toBe("Bearer re_k");
     expect(JSON.parse(String(req.body))).toEqual({ from: "Ultra <hi@getultra.com>", to: ["a@x.test"], subject: "S", text: "T" });
+  });
+
+  it("same content keeps the key; changed content changes it", () => {
+    const cfg = { apiKey: "k", from: "f" };
+    const key = (text: string) => (resendRequest({ to: "a@x.test", subject: "S", text }, "msg_1", cfg).headers as Record<string, string>)["Idempotency-Key"];
+    expect(key("one")).toBe(key("one"));
+    expect(key("one")).not.toBe(key("two"));
   });
 
   it("keeps the key within Resend's 256-character limit", () => {
