@@ -1,71 +1,74 @@
 import { z } from "zod";
 import { serverEnv } from "@/env";
 import { BRAND } from "@/config/brand";
-import { isAllowedRedirect, verifyStandardWebhook } from "@/lib/webhook-signature";
+import { adminClient } from "@/lib/supabase/admin";
+import { buildAuthEmails } from "@/lib/auth-emails";
+import { verifyStandardWebhook } from "@/lib/webhook-signature";
 
 // Supabase Auth "Send Email" hook: every auth email goes through Resend, not Supabase's
-// rate-limited SMTP. Signature verified; redirect targets restricted to our own hosts.
+// rate-limited SMTP. Signature verified, each delivery sent once, redirects limited to our hosts.
 
 const payload = z.object({
-  user: z.object({ email: z.email() }),
+  user: z.object({ email: z.email(), new_email: z.email().optional() }),
   email_data: z.object({
     token_hash: z.string().min(1),
+    token_hash_new: z.string().optional(),
     redirect_to: z.string(),
     email_action_type: z.enum(["signup", "magiclink", "recovery", "invite", "email_change", "reauthentication"]),
   }),
 });
 
-const SUBJECTS: Record<z.infer<typeof payload>["email_data"]["email_action_type"], string> = {
-  signup: `Confirm your email for ${BRAND.name}`,
-  magiclink: `Your ${BRAND.name} sign-in link`,
-  recovery: `Reset your ${BRAND.name} password`,
-  invite: `You're invited to ${BRAND.name}`,
-  email_change: `Confirm your new email for ${BRAND.name}`,
-  reauthentication: `Confirm it's you on ${BRAND.name}`,
-};
-
 export async function POST(request: Request): Promise<Response> {
   const env = serverEnv();
   const body = await request.text();
+  const webhookId = request.headers.get("webhook-id");
 
   const ok = verifyStandardWebhook({
     secret: env.SEND_EMAIL_HOOK_SECRET,
-    id: request.headers.get("webhook-id"),
+    id: webhookId,
     timestamp: request.headers.get("webhook-timestamp"),
     signatureHeader: request.headers.get("webhook-signature"),
     body,
   });
-  if (!ok) return Response.json({ error: "invalid signature" }, { status: 401 });
+  if (!ok || !webhookId) return Response.json({ error: "invalid signature" }, { status: 401 });
 
-  let data: z.infer<typeof payload>;
-  try {
-    data = payload.parse(JSON.parse(body));
-  } catch {
-    return Response.json({ error: "invalid payload" }, { status: 400 });
+  const parsed = payload.safeParse(safeJson(body));
+  if (!parsed.success) return Response.json({ error: "invalid payload" }, { status: 400 });
+
+  // Send each delivery once: a replayed or retried request inside the signature window is a no-op.
+  const db = adminClient();
+  const claim = await db.from("hook_deliveries").insert({ webhook_id: webhookId });
+  if (claim.error) {
+    if (claim.error.code === "23505") return Response.json({});
+    return Response.json({ error: "storage error" }, { status: 500 });
   }
 
-  const { email_action_type: type, token_hash, redirect_to } = data.email_data;
-  const redirect = isAllowedRedirect(redirect_to, env.ROOT_DOMAIN, env.APPS_DOMAIN)
-    ? redirect_to
-    : `https://${env.ROOT_DOMAIN}/app`;
-
-  const link = new URL(`${env.SUPABASE_URL}/auth/v1/verify`);
-  link.searchParams.set("token", token_hash);
-  link.searchParams.set("type", type);
-  link.searchParams.set("redirect_to", redirect);
-
-  const subject = SUBJECTS[type];
-  const text = `${subject}\n\nOpen this link to continue:\n${link.toString()}\n\nIf you didn't ask for this, you can ignore this email.`;
-
-  const sent = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [data.user.email], subject, text }),
+  const emails = buildAuthEmails(parsed.data, {
+    supabaseUrl: env.SUPABASE_URL,
+    rootDomain: env.ROOT_DOMAIN,
+    appsDomain: env.APPS_DOMAIN,
+    brandName: BRAND.name,
   });
 
-  if (!sent.ok) {
-    // Supabase surfaces a non-2xx to the user as "email could not be sent"; no details leak.
-    return Response.json({ error: "email provider error" }, { status: 502 });
+  for (const email of emails) {
+    const sent = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email.to], subject: email.subject, text: email.text }),
+    });
+    if (!sent.ok) {
+      // Release the claim so Supabase's retry can send it; no provider details leak.
+      await db.from("hook_deliveries").delete().eq("webhook_id", webhookId);
+      return Response.json({ error: "email provider error" }, { status: 502 });
+    }
   }
   return Response.json({});
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }

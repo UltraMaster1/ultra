@@ -4,6 +4,20 @@
 
 create extension if not exists pgcrypto;
 
+-- Objects created later must not inherit Supabase's grant-everything defaults (red team #5).
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
+-- PUBLIC's EXECUTE on new functions is a database-wide default; it can only be removed globally.
+alter default privileges for role postgres revoke execute on functions from public;
+
+-- Plan limits mirrored from src/config/plans.ts (a unit test keeps them identical).
+create table public.plan_limits (
+  plan_id text primary key check (plan_id in ('free', 'builder', 'pro')),
+  max_apps integer check (max_apps is null or max_apps > 0)
+);
+insert into public.plan_limits (plan_id, max_apps) values ('free', 1), ('builder', 3), ('pro', null);
+
 -- ───────────────────────── Tables ─────────────────────────
 
 create table public.workspaces (
@@ -79,6 +93,7 @@ create table public.app_plans (
   interval text not null check (interval in ('month', 'year', 'one_time')),
   stripe_price_id text unique,
   active boolean not null default true,
+  unique (id, app_id),
   foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade
 );
 
@@ -87,7 +102,7 @@ create table public.app_members (
   app_id uuid not null,
   workspace_id uuid not null,
   user_id uuid not null references auth.users (id) on delete cascade,
-  app_plan_id uuid references public.app_plans (id),
+  app_plan_id uuid,
   stripe_status text check (stripe_status in ('active', 'trialing', 'past_due', 'unpaid', 'canceled', 'incomplete', 'incomplete_expired', 'paused', 'refunded', 'disputed')),
   cancel_at_period_end boolean not null default false,
   current_period_end timestamptz,
@@ -95,7 +110,9 @@ create table public.app_members (
   stripe_subscription_id text unique,
   created_at timestamptz not null default now(),
   unique (app_id, user_id),
-  foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade
+  unique (id, app_id),
+  foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade,
+  foreign key (app_plan_id, app_id) references public.app_plans (id, app_id)
 );
 
 create table public.payments (
@@ -103,12 +120,19 @@ create table public.payments (
   app_id uuid not null,
   workspace_id uuid not null,
   stripe_object_id text not null unique,
+  stripe_account_id text not null,
+  app_member_id uuid,
+  app_plan_id uuid,
   amount_cents bigint not null check (amount_cents >= 0),
+  amount_refunded_cents bigint not null default 0 check (amount_refunded_cents between 0 and amount_cents),
   fee_cents bigint not null check (fee_cents >= 0 and fee_cents <= amount_cents),
+  fee_rate_bps integer not null check (fee_rate_bps between 0 and 10000),
   currency text not null default 'usd' check (currency = 'usd'),
   status text not null check (status in ('succeeded', 'refunded', 'partially_refunded', 'disputed')),
   created_at timestamptz not null default now(),
-  foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade
+  foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade,
+  foreign key (app_member_id, app_id) references public.app_members (id, app_id),
+  foreign key (app_plan_id, app_id) references public.app_plans (id, app_id)
 );
 
 create table public.subscriptions (
@@ -117,7 +141,7 @@ create table public.subscriptions (
   billing_interval text check (billing_interval in ('month', 'year')),
   stripe_customer_id text unique,
   stripe_subscription_id text unique,
-  status text not null default 'active',
+  status text not null default 'active' check (status in ('active', 'trialing', 'past_due', 'unpaid', 'canceled', 'incomplete', 'incomplete_expired', 'paused')),
   grace_until timestamptz
 );
 
@@ -136,14 +160,17 @@ create table public.ai_usage (
 create table public.credit_grants (
   id bigint generated always as identity primary key,
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
-  amount integer not null,
+  amount integer not null check (amount > 0),
   source text not null check (source in ('plan', 'topup', 'fix_refund')),
   period date not null,
-  created_at timestamptz not null default now()
+  stripe_object_id text unique,
+  created_at timestamptz not null default now(),
+  check ((source = 'topup') = (stripe_object_id is not null))
 );
+create unique index credit_grants_one_plan_grant_per_period on public.credit_grants (workspace_id, period) where source = 'plan';
 
 create table public.security_checks (
-  id uuid primary key default gen_random_uuid(),
+  id bigint generated always as identity primary key,
   app_id uuid not null,
   workspace_id uuid not null,
   version_id uuid not null,
@@ -190,8 +217,17 @@ create table public.gated_content (
   workspace_id uuid not null,
   content_id text not null check (content_id ~ '^[a-z0-9-]{1,64}$'),
   body text check (char_length(body) <= 100000),
-  storage_path text check (storage_path ~ '^[a-z0-9/_.-]{1,300}$'),
+  storage_path text,
   required_plan_ids uuid[] not null default '{}',
+  -- Files live under <workspace_id>/<app_id>/ only; no '..' segments (red team #3).
+  check (
+    storage_path is null or (
+      char_length(storage_path) <= 300
+      and storage_path ~ '^[a-z0-9_.-]+(/[a-z0-9_.-]+)*$'
+      and storage_path !~ '(^|/)\.\.?(/|$)'
+      and starts_with(storage_path, workspace_id::text || '/' || app_id::text || '/')
+    )
+  ),
   unique (app_id, content_id),
   foreign key (app_id, workspace_id) references public.apps (id, workspace_id) on delete cascade
 );
@@ -212,6 +248,11 @@ create table public.anon_drafts (
   ai_calls integer not null default 0,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '7 days'
+);
+
+create table public.hook_deliveries (
+  webhook_id text primary key check (char_length(webhook_id) <= 200),
+  received_at timestamptz not null default now()
 );
 
 create table public.rate_limits (
@@ -237,10 +278,17 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
+-- Set-returning form for policies: evaluated once per query instead of once per row.
+create function public.my_workspace_ids() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select m.workspace_id from public.workspace_members m where m.user_id = (select auth.uid());
+$$;
+
 create function public.has_content_access(p_app uuid, p_required uuid[]) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.app_members am
+    join public.apps a on a.id = am.app_id and a.status = 'published'
     where am.app_id = p_app
       and am.user_id = (select auth.uid())
       and am.stripe_status in ('active', 'trialing', 'past_due')
@@ -255,7 +303,9 @@ language sql immutable set search_path = '' as $$
     'www','app','api','admin','studio','status','docs','mail','help','support','blog','legal','static',
     'assets','cdn','preview','ultra','login','signin','sign-in','signup','account','accounts','secure',
     'verify','billing','pay','payments','auth','oauth','security','official','team','root'
-  ]) or s like 'ultra-%' or s like '%-ultra';
+  ])
+  or s ~ '(ultra|u1tra|ultr4|vltra)'
+  or s ~ '(^|-)(login|signin|log-in|sign-in|password|passwd|reset|verify|verification|secure|security|billing|invoice|payment|payments|paypal|stripe|bank|wallet|account|support|admin|official|appleid|apple|google|microsoft|amazon|meta|facebook|instagram|whatsapp)($|-)';
 $$;
 
 alter table public.apps add constraint apps_slug_not_reserved check (not public.is_reserved_slug(slug));
@@ -269,10 +319,36 @@ declare
   ws uuid;
 begin
   if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if coalesce((nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'is_anonymous')::boolean, false) then
+    raise exception 'sign in with an email first' using errcode = '42501';
+  end if;
   insert into public.workspaces (name, owner_user_id) values (p_name, uid) returning id into ws;
   insert into public.workspace_members (workspace_id, user_id) values (ws, uid);
   insert into public.subscriptions (workspace_id) values (ws);
   return ws;
+end;
+$$;
+
+create function public.create_app(p_workspace uuid, p_name text, p_slug text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  lim integer;
+  n integer;
+  new_id uuid;
+begin
+  if not public.is_member(p_workspace) then raise exception 'not allowed' using errcode = '42501'; end if;
+  perform 1 from public.workspaces where id = p_workspace for update;  -- serialize concurrent creates
+  select pl.max_apps into lim
+  from public.subscriptions s join public.plan_limits pl on pl.plan_id = s.plan_id
+  where s.workspace_id = p_workspace;
+  select count(*) into n from public.apps where workspace_id = p_workspace;
+  if lim is not null and n >= lim then
+    raise exception 'app limit reached for this plan' using errcode = 'P0001';
+  end if;
+  insert into public.apps (workspace_id, name, slug) values (p_workspace, p_name, p_slug) returning id into new_id;
+  return new_id;
+exception when unique_violation then
+  raise exception 'that address is taken' using errcode = '23505';
 end;
 $$;
 
@@ -289,12 +365,13 @@ begin
   if not exists (select 1 from public.app_spec_versions v where v.id = p_version and v.app_id = p_app) then
     raise exception 'version does not belong to app' using errcode = '22023';
   end if;
-  if not exists (
-    select 1 from public.security_checks c
-    where c.version_id = p_version and c.app_id = p_app and c.passed
-      and c.created_at > now() - interval '15 minutes'
-      and c.created_at = (select max(c2.created_at) from public.security_checks c2 where c2.version_id = p_version)
-  ) then
+  if not coalesce((
+    select c.passed and c.created_at > now() - interval '15 minutes'
+    from public.security_checks c
+    where c.version_id = p_version and c.app_id = p_app
+    order by c.id desc
+    limit 1
+  ), false) then
     raise exception 'security check has not passed for this version' using errcode = '42501';
   end if;
   update public.apps set status = 'published', published_version_id = p_version where id = p_app;
@@ -368,16 +445,13 @@ grant select on public.workspaces, public.workspace_members, public.apps, public
   to authenticated;
 
 grant update (name) on public.workspaces to authenticated;
-grant insert (workspace_id, name, slug) on public.apps to authenticated;
 grant update (name) on public.apps to authenticated;
-grant insert (app_id, workspace_id, version, spec, schema_version, created_by) on public.app_spec_versions to authenticated;
-grant insert (app_id, workspace_id, role, content) on public.chat_messages to authenticated;
 grant insert (app_id, workspace_id, content_id, body, storage_path, required_plan_ids),
       update (body, storage_path, required_plan_ids),
       delete on public.gated_content to authenticated;
 
 grant execute on function public.is_member(uuid), public.has_content_access(uuid, uuid[]), public.is_reserved_slug(text),
-  public.create_workspace(text), public.publish_app(uuid, uuid), public.unpublish_app(uuid)
+  public.create_workspace(text), public.create_app(uuid, text, text), public.publish_app(uuid, uuid), public.unpublish_app(uuid), public.my_workspace_ids()
   to authenticated;
 
 -- ───────────────────────── Row level security ─────────────────────────
@@ -390,38 +464,35 @@ begin
   end loop;
 end $$;
 
-create policy ws_select on public.workspaces for select to authenticated using (public.is_member(id));
-create policy ws_update on public.workspaces for update to authenticated using (public.is_member(id)) with check (public.is_member(id));
+create policy ws_select on public.workspaces for select to authenticated using (id in (select public.my_workspace_ids()));
+create policy ws_update on public.workspaces for update to authenticated using (id in (select public.my_workspace_ids())) with check (id in (select public.my_workspace_ids()));
 
 create policy wm_select on public.workspace_members for select to authenticated
-  using (user_id = (select auth.uid()) or public.is_member(workspace_id));
+  using (user_id = (select auth.uid()) or workspace_id in (select public.my_workspace_ids()));
 
-create policy apps_select on public.apps for select to authenticated using (public.is_member(workspace_id));
-create policy apps_insert on public.apps for insert to authenticated with check (public.is_member(workspace_id));
-create policy apps_update on public.apps for update to authenticated using (public.is_member(workspace_id)) with check (public.is_member(workspace_id));
+create policy apps_select on public.apps for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy apps_update on public.apps for update to authenticated using (workspace_id in (select public.my_workspace_ids())) with check (workspace_id in (select public.my_workspace_ids()));
 
-create policy asv_select on public.app_spec_versions for select to authenticated using (public.is_member(workspace_id));
-create policy asv_insert on public.app_spec_versions for insert to authenticated with check (public.is_member(workspace_id));
+create policy asv_select on public.app_spec_versions for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
 
-create policy chat_select on public.chat_messages for select to authenticated using (public.is_member(workspace_id));
-create policy chat_insert on public.chat_messages for insert to authenticated with check (public.is_member(workspace_id));
+create policy chat_select on public.chat_messages for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
 
-create policy sa_select on public.stripe_accounts for select to authenticated using (public.is_member(workspace_id));
-create policy ap_select on public.app_plans for select to authenticated using (public.is_member(workspace_id));
-create policy pay_select on public.payments for select to authenticated using (public.is_member(workspace_id));
-create policy sub_select on public.subscriptions for select to authenticated using (public.is_member(workspace_id));
-create policy ai_select on public.ai_usage for select to authenticated using (public.is_member(workspace_id));
-create policy cg_select on public.credit_grants for select to authenticated using (public.is_member(workspace_id));
-create policy sc_select on public.security_checks for select to authenticated using (public.is_member(workspace_id));
-create policy mf_select on public.moderation_flags for select to authenticated using (public.is_member(workspace_id));
-create policy al_select on public.audit_log for select to authenticated using (public.is_member(workspace_id));
-create policy ref_select on public.referrals for select to authenticated using (public.is_member(referrer_workspace_id));
+create policy sa_select on public.stripe_accounts for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy ap_select on public.app_plans for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy pay_select on public.payments for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy sub_select on public.subscriptions for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy ai_select on public.ai_usage for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy cg_select on public.credit_grants for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy sc_select on public.security_checks for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy mf_select on public.moderation_flags for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy al_select on public.audit_log for select to authenticated using (workspace_id in (select public.my_workspace_ids()));
+create policy ref_select on public.referrals for select to authenticated using (referrer_workspace_id in (select public.my_workspace_ids()));
 
 create policy am_select on public.app_members for select to authenticated
-  using (public.is_member(workspace_id) or user_id = (select auth.uid()));
+  using (workspace_id in (select public.my_workspace_ids()) or user_id = (select auth.uid()));
 
 create policy gc_select on public.gated_content for select to authenticated
-  using (public.is_member(workspace_id) or public.has_content_access(app_id, required_plan_ids));
-create policy gc_insert on public.gated_content for insert to authenticated with check (public.is_member(workspace_id));
-create policy gc_update on public.gated_content for update to authenticated using (public.is_member(workspace_id)) with check (public.is_member(workspace_id));
-create policy gc_delete on public.gated_content for delete to authenticated using (public.is_member(workspace_id));
+  using (workspace_id in (select public.my_workspace_ids()) or public.has_content_access(app_id, required_plan_ids));
+create policy gc_insert on public.gated_content for insert to authenticated with check (workspace_id in (select public.my_workspace_ids()));
+create policy gc_update on public.gated_content for update to authenticated using (workspace_id in (select public.my_workspace_ids())) with check (workspace_id in (select public.my_workspace_ids()));
+create policy gc_delete on public.gated_content for delete to authenticated using (workspace_id in (select public.my_workspace_ids()));

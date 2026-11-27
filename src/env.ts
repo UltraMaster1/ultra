@@ -3,10 +3,17 @@ import { z } from "zod";
 
 // Server environment, validated once. Import only from server code ("server-only" enforces it).
 // Values are never logged. Browser-safe values live in src/env.public.ts.
+const domain = z
+  .string()
+  .transform((s) => s.trim().toLowerCase().replace(/\.$/, ""))
+  .pipe(z.string().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/));
+
+const DEV_DEFAULTS = { ROOT_DOMAIN: "getultra.com", APPS_DOMAIN: "ultraapps.com" } as const;
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  ROOT_DOMAIN: z.string().min(3).default("getultra.com"),
-  APPS_DOMAIN: z.string().min(3).default("ultraapps.com"),
+  ROOT_DOMAIN: domain.optional(),
+  APPS_DOMAIN: domain.optional(),
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(20),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
@@ -16,10 +23,14 @@ const schema = z.object({
   ADMIN_USER_IDS: z
     .string()
     .default("")
-    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean)),
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.uuid())),
 });
 
-export type ServerEnv = z.infer<typeof schema>;
+export type ServerEnv = Omit<z.infer<typeof schema>, "ROOT_DOMAIN" | "APPS_DOMAIN"> & {
+  ROOT_DOMAIN: string;
+  APPS_DOMAIN: string;
+};
 
 export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
   const result = schema.safeParse(source);
@@ -27,7 +38,15 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     const names = result.error.issues.map((i) => i.path.join(".")).join(", ");
     throw new Error(`Invalid or missing server environment variables: ${names}`);
   }
-  return result.data;
+  const d = result.data;
+  if (d.NODE_ENV === "production" && (!d.ROOT_DOMAIN || !d.APPS_DOMAIN)) {
+    throw new Error("Invalid or missing server environment variables: ROOT_DOMAIN, APPS_DOMAIN (required in production)");
+  }
+  return {
+    ...d,
+    ROOT_DOMAIN: d.ROOT_DOMAIN ?? DEV_DEFAULTS.ROOT_DOMAIN,
+    APPS_DOMAIN: d.APPS_DOMAIN ?? DEV_DEFAULTS.APPS_DOMAIN,
+  };
 }
 
 let cached: ServerEnv | undefined;

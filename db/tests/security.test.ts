@@ -14,7 +14,7 @@ const TENANT_TABLES = [
   "app_plans", "app_members", "payments", "subscriptions", "ai_usage", "credit_grants", "security_checks",
   "moderation_flags", "audit_log", "referrals", "gated_content",
 ] as const;
-const SERVICE_ONLY = ["stripe_events", "anon_drafts", "rate_limits"] as const;
+const SERVICE_ONLY = ["stripe_events", "anon_drafts", "rate_limits", "hook_deliveries", "plan_limits"] as const;
 
 describe("row level security is on everywhere", () => {
   it("every public table has RLS enabled", async () => {
@@ -53,14 +53,14 @@ describe("tenant isolation", () => {
   });
 
   it("B cannot create an app in A's workspace", async () => {
-    const msg = await refused(s.userB, (tx) => tx`insert into public.apps (workspace_id, name, slug) values (${s.wsA}, 'x', 'sneaky-app')`);
-    expect(msg).toMatch(/row-level security/);
+    const msg = await refused(s.userB, (tx) => tx`select public.create_app(${s.wsA}, 'x', 'sneaky-app')`);
+    expect(msg).toMatch(/not allowed/);
   });
 
   it("B cannot attach a spec version to A's app via its own workspace id", async () => {
     const msg = await refused(s.userB, (tx) => tx`insert into public.app_spec_versions (app_id, workspace_id, version, spec, schema_version, created_by)
       values (${s.appA}, ${s.wsB}, 9, ${tx.json({})}, 1, 'founder')`);
-    expect(msg).toMatch(/foreign key|row-level security/);
+    expect(msg).toMatch(/permission denied/);
   });
 
   it("B cannot rename A's app or workspace (zero rows touched)", async () => {
@@ -74,12 +74,15 @@ describe("founders cannot write billing, access, money or publish state", () => 
   const forbidden: Array<[string, (tx: Parameters<Parameters<typeof as>[1]>[0], x: Seed) => Promise<unknown>]> = [
     ["upgrade own plan", (tx, x) => tx`update public.subscriptions set plan_id = 'pro' where workspace_id = ${x.wsA}`],
     ["grant own credits", (tx, x) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${x.wsA}, 9999, 'topup', current_date)`],
-    ["fake a payment", (tx, x) => tx`insert into public.payments (app_id, workspace_id, stripe_object_id, amount_cents, fee_cents, status) values (${x.appA}, ${x.wsA}, 'pi_fake', 100, 0, 'succeeded')`],
+    ["fake a payment", (tx, x) => tx`insert into public.payments (app_id, workspace_id, stripe_object_id, stripe_account_id, amount_cents, fee_cents, fee_rate_bps, status) values (${x.appA}, ${x.wsA}, 'pi_fake', 'acct', 100, 0, 0, 'succeeded')`],
     ["edit a payment", (tx, x) => tx`update public.payments set fee_cents = 0 where workspace_id = ${x.wsA}`],
     ["grant a member access", (tx, x) => tx`insert into public.app_members (app_id, workspace_id, user_id, stripe_status) values (${x.appA}, ${x.wsA}, ${x.member}, 'active')`],
     ["publish by flipping status", (tx, x) => tx`update public.apps set status = 'published' where id = ${x.appA}`],
     ["point live at a version", (tx, x) => tx`update public.apps set published_version_id = ${x.versionA} where id = ${x.appA}`],
-    ["insert an app already published", (tx, x) => tx`insert into public.apps (workspace_id, name, slug, status) values (${x.wsA}, 'x', 'pre-published', 'published')`],
+    ["insert an app directly (skipping plan limits)", (tx, x) => tx`insert into public.apps (workspace_id, name, slug) values (${x.wsA}, 'x', 'direct-insert')`],
+    ["write a spec version directly (skipping validation)", (tx, x) => tx`insert into public.app_spec_versions (app_id, workspace_id, version, spec, schema_version, created_by) values (${x.appA}, ${x.wsA}, 2, '{}', 999, 'ai')`],
+    ["forge an assistant chat message", (tx, x) => tx`insert into public.chat_messages (app_id, workspace_id, role, content) values (${x.appA}, ${x.wsA}, 'assistant', 'ok')`],
+    ["read plan limits", (tx) => tx`select * from public.plan_limits`],
     ["rewrite a spec version", (tx, x) => tx`update public.app_spec_versions set spec = '{}' where id = ${x.versionA}`],
     ["delete a spec version", (tx, x) => tx`delete from public.app_spec_versions where id = ${x.versionA}`],
     ["forge a security check", (tx, x) => tx`insert into public.security_checks (app_id, workspace_id, version_id, passed) values (${x.appA}, ${x.wsA}, ${x.versionA}, true)`],
@@ -148,6 +151,9 @@ describe("publishing goes through the security gate", () => {
 });
 
 describe("paid content is only readable by paying members", () => {
+  beforeAll(async () => {
+    await sql`update public.apps set status = 'published' where id = ${s.appA}`;
+  });
   const readWelcome = (who: string) =>
     as(who, (tx) => tx`select body from public.gated_content where app_id = ${s.appA} and content_id = 'welcome'`);
 
@@ -218,16 +224,129 @@ describe("rate limiter and slugs", () => {
   });
 
   it("reserved and brand-confusable slugs are rejected", async () => {
-    for (const slug of ["admin", "login", "ultra", "ultra-pay", "pay-ultra"]) {
-      const msg = await refused(s.userA, (tx) => tx`insert into public.apps (workspace_id, name, slug) values (${s.wsA}, 'x', ${slug})`);
+    await sql`update public.subscriptions set plan_id = 'pro' where workspace_id = ${s.wsA}`;
+    for (const slug of ["admin", "login", "ultra", "ultra-pay", "pay-ultra", "getultra", "ultrapay", "ultraapps", "myultra", "u1tra-login", "stripe-billing", "password-reset", "apple-support"]) {
+      const msg = await refused(s.userA, (tx) => tx`select public.create_app(${s.wsA}, 'x', ${slug})`);
       expect(msg, slug).toMatch(/check constraint|not_reserved/);
     }
+    await sql`update public.subscriptions set plan_id = 'free' where workspace_id = ${s.wsA}`;
   });
 
   it("malformed slugs are rejected", async () => {
+    await sql`update public.subscriptions set plan_id = 'pro' where workspace_id = ${s.wsA}`;
     for (const slug of ["a", "-abc", "abc-", "ABC", "a_b", "x".repeat(41)]) {
-      const msg = await refused(s.userA, (tx) => tx`insert into public.apps (workspace_id, name, slug) values (${s.wsA}, 'x', ${slug})`);
+      const msg = await refused(s.userA, (tx) => tx`select public.create_app(${s.wsA}, 'x', ${slug})`);
       expect(msg, slug).toMatch(/check constraint/);
     }
+    await sql`update public.subscriptions set plan_id = 'free' where workspace_id = ${s.wsA}`;
+  });
+});
+
+
+describe("red-team regressions (M1 review)", () => {
+  it("free plan stops at one app; paid plans follow plan_limits", async () => {
+    const msg = await refused(s.userA, (tx) => tx`select public.create_app(${s.wsA}, 'Second', ${"second-" + crypto.randomUUID().slice(0, 6)})`);
+    expect(msg).toMatch(/app limit reached/);
+    await sql`update public.subscriptions set plan_id = 'builder' where workspace_id = ${s.wsA}`;
+    await as(s.userA, async (tx) => {
+      await tx`select public.create_app(${s.wsA}, 'Two', ${"two-" + crypto.randomUUID().slice(0, 6)})`;
+      await tx`select public.create_app(${s.wsA}, 'Three', ${"three-" + crypto.randomUUID().slice(0, 6)})`;
+      await expect(tx`select public.create_app(${s.wsA}, 'Four', ${"four-" + crypto.randomUUID().slice(0, 6)})`).rejects.toThrow(/app limit reached/);
+    });
+    await sql`update public.subscriptions set plan_id = 'free' where workspace_id = ${s.wsA}`;
+  });
+
+  it("a taken slug gives a plain message", async () => {
+    await sql`update public.subscriptions set plan_id = 'pro' where workspace_id = ${s.wsB}`;
+    const [{ slug }] = (await sql`select slug from public.apps where id = ${s.appA}`) as unknown as [{ slug: string }];
+    const msg = await refused(s.userB, (tx) => tx`select public.create_app(${s.wsB}, 'x', ${slug})`);
+    expect(msg).toBe("that address is taken");
+    await sql`update public.subscriptions set plan_id = 'free' where workspace_id = ${s.wsB}`;
+  });
+
+  it("storage paths must sit under the app's own folder, with no '..'", async () => {
+    const ok = `${s.wsA}/${s.appA}/files/guide.pdf`;
+    await sql`insert into public.gated_content (app_id, workspace_id, content_id, storage_path) values (${s.appA}, ${s.wsA}, 'file-ok', ${ok})`;
+    for (const bad of [`${s.wsB}/${s.appB}/secret.pdf`, `${s.wsA}/${s.appA}/../${s.appB}/x.pdf`, `${s.wsA}/${s.appA}/./x`, "a.pdf", `${s.wsA}/${s.appA}/UPPER.pdf`]) {
+      const msg = await refused(s.userA, (tx) => tx`insert into public.gated_content (app_id, workspace_id, content_id, storage_path) values (${s.appA}, ${s.wsA}, 'bad', ${bad})`);
+      expect(msg, bad).toMatch(/check constraint/);
+    }
+  });
+
+  it("a failing check written in the same transaction as a passing one still blocks publish", async () => {
+    const [v] = await sql`insert into public.app_spec_versions (app_id, workspace_id, version, spec, schema_version, created_by)
+      values (${s.appA}, ${s.wsA}, 50, '{}', 1, 'ai') returning id`;
+    await sql.begin(async (tx) => {
+      await tx`insert into public.security_checks (app_id, workspace_id, version_id, passed) values (${s.appA}, ${s.wsA}, ${v!.id}, true)`;
+      await tx`insert into public.security_checks (app_id, workspace_id, version_id, passed) values (${s.appA}, ${s.wsA}, ${v!.id}, false)`;
+    });
+    const msg = await refused(s.userA, (tx) => tx`select public.publish_app(${s.appA}, ${v!.id})`);
+    expect(msg).toMatch(/security check/);
+  });
+
+  it("tables and functions created later are not exposed to anon or authenticated", async () => {
+    await sql`create table public.zz_future (id int)`;
+    await sql`create function public.zz_future_fn() returns int language sql as 'select 1'`;
+    try {
+      const grants = await sql`select grantee, privilege_type from information_schema.role_table_grants
+        where table_schema = 'public' and table_name = 'zz_future' and grantee in ('anon', 'authenticated')`;
+      expect(grants).toEqual([]);
+      const [fn] = await sql`select has_function_privilege('anon', 'public.zz_future_fn()', 'execute') as anon,
+        has_function_privilege('authenticated', 'public.zz_future_fn()', 'execute') as auth`;
+      expect(fn).toMatchObject({ anon: false, auth: false });
+    } finally {
+      await sql`drop table public.zz_future`;
+      await sql`drop function public.zz_future_fn()`;
+    }
+  });
+
+  it("no table grants anything to anon, and no function is executable by anon", async () => {
+    const tables = await sql`select table_name from information_schema.role_table_grants where table_schema = 'public' and grantee = 'anon'`;
+    expect(tables).toEqual([]);
+    const fns = await sql`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')`;
+    expect(fns).toEqual([]);
+  });
+
+  it("a plan credit grant can't be counted twice for the same period", async () => {
+    const msg = await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${s.wsA}, 30, 'plan', current_date)`);
+    expect(msg).toMatch(/duplicate key/);
+  });
+
+  it("credit grants must be positive and top-ups need a Stripe id", async () => {
+    expect(await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${s.wsA}, -5, 'fix_refund', current_date)`)).toMatch(/check constraint/);
+    expect(await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${s.wsA}, 50, 'topup', current_date)`)).toMatch(/check constraint/);
+  });
+
+  it("a membership can't point at another app's plan", async () => {
+    const [pb] = await sql`insert into public.app_plans (app_id, workspace_id, name, amount_cents, interval) values (${s.appB}, ${s.wsB}, 'B', 500, 'month') returning id`;
+    const msg = await refused("service_role", (tx) => tx`insert into public.app_members (app_id, workspace_id, user_id, app_plan_id, stripe_status) values (${s.appA}, ${s.wsA}, ${s.userB}, ${pb!.id}, 'active')`);
+    expect(msg).toMatch(/foreign key/);
+  });
+
+  it("paid members lose access while an app is suspended or unpublished", async () => {
+    await sql`delete from public.app_members where user_id = ${s.member}`;
+    await sql`insert into public.app_members (app_id, workspace_id, user_id, app_plan_id, stripe_status) values (${s.appA}, ${s.wsA}, ${s.member}, ${s.planA}, 'active')`;
+    const read = () => as(s.member, (tx) => tx`select 1 from public.gated_content where app_id = ${s.appA} and content_id = 'welcome'`);
+    await sql`update public.apps set status = 'published' where id = ${s.appA}`;
+    expect((await read()).length).toBe(1);
+    await sql`update public.apps set status = 'suspended' where id = ${s.appA}`;
+    expect((await read()).length).toBe(0);
+    await sql`update public.apps set status = 'draft' where id = ${s.appA}`;
+    expect((await read()).length).toBe(0);
+  });
+
+  it("anonymous sign-ins can't create a workspace", async () => {
+    const anonUser = crypto.randomUUID();
+    await sql`insert into auth.users (id) values (${anonUser})`;
+    const msg = await sql
+      .begin(async (tx) => {
+        await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: anonUser, is_anonymous: true })}, true)`;
+        await tx`select set_config('role', 'authenticated', true)`;
+        await tx`select public.create_workspace('x')`;
+        return "created";
+      })
+      .catch((e: Error) => e.message);
+    expect(msg).toMatch(/sign in with an email/);
   });
 });

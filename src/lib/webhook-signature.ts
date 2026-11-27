@@ -35,8 +35,14 @@ export function verifyStandardWebhook(input: VerifyInput): boolean {
   });
 }
 
-/** Only send people back to our own hosts: the root domain or a generated app's subdomain. */
-export function isAllowedRedirect(url: string, rootDomain: string, appsDomain: string): boolean {
+// Subdomains of the apps domain that are never a founder's app, so never a sign-in target.
+const NON_APP_LABELS = new Set(["www", "preview", "api", "admin", "app", "static", "cdn"]);
+
+/**
+ * Only send people back to our own hosts: the root domain, or a generated app's subdomain.
+ * When `appSlug` is given, only that app's subdomain is allowed (an email for app A can't land on app B).
+ */
+export function isAllowedRedirect(url: string, rootDomain: string, appsDomain: string, appSlug?: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -45,8 +51,9 @@ export function isAllowedRedirect(url: string, rootDomain: string, appsDomain: s
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return false;
   const host = parsed.hostname.toLowerCase();
-  if (host === rootDomain) return true;
+  if (host === rootDomain) return appSlug === undefined;
   if (!host.endsWith(`.${appsDomain}`)) return false;
   const label = host.slice(0, -(appsDomain.length + 1));
-  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label);
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || NON_APP_LABELS.has(label)) return false;
+  return appSlug === undefined || label === appSlug;
 }

@@ -86,8 +86,8 @@ export async function seed(): Promise<Seed> {
 
   for (const [ws, app] of [[wsA, appA], [wsB, appB]] as const) {
     await sql`insert into public.chat_messages (app_id, workspace_id, role, content) values (${app}, ${ws}, 'user', 'hi')`;
-    await sql`insert into public.payments (app_id, workspace_id, stripe_object_id, amount_cents, fee_cents, status)
-      values (${app}, ${ws}, ${`pi_${randomUUID()}`}, 1500, 30, 'succeeded')`;
+    await sql`insert into public.payments (app_id, workspace_id, stripe_object_id, stripe_account_id, amount_cents, fee_cents, fee_rate_bps, status)
+      values (${app}, ${ws}, ${`pi_${randomUUID()}`}, 'acct_test', 1500, 30, 200, 'succeeded')`;
     await sql`insert into public.gated_content (app_id, workspace_id, content_id, body) values (${app}, ${ws}, 'welcome', 'secret')`;
     await sql`insert into public.credit_grants (workspace_id, amount, source, period) values (${ws}, 30, 'plan', current_date)`;
     await sql`insert into public.ai_usage (workspace_id, kind, model) values (${ws}, 'build', 'test')`;

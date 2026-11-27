@@ -11,10 +11,24 @@ const valid = {
 
 describe("server env", () => {
   it("parses valid values with defaults", () => {
-    const env = parseServerEnv({ ...valid, ADMIN_USER_IDS: " a, b ,," });
+    const id = "6f1c1f3e-7d1a-4c55-9a44-2b0d1f2e3a4b";
+    const env = parseServerEnv({ ...valid, ADMIN_USER_IDS: ` ${id} ,,` });
     expect(env.ROOT_DOMAIN).toBe("getultra.com");
     expect(env.APPS_DOMAIN).toBe("ultraapps.com");
-    expect(env.ADMIN_USER_IDS).toEqual(["a", "b"]);
+    expect(env.ADMIN_USER_IDS).toEqual([id]);
+  });
+
+  it("lowercases domains and strips a trailing dot", () => {
+    const env = parseServerEnv({ ...valid, ROOT_DOMAIN: "GetUltra.COM.", APPS_DOMAIN: "UltraApps.com" });
+    expect([env.ROOT_DOMAIN, env.APPS_DOMAIN]).toEqual(["getultra.com", "ultraapps.com"]);
+  });
+
+  it("requires both domains in production", () => {
+    expect(() => parseServerEnv({ ...valid, NODE_ENV: "production" })).toThrow(/ROOT_DOMAIN, APPS_DOMAIN/);
+  });
+
+  it("refuses admin ids that are not UUIDs", () => {
+    expect(() => parseServerEnv({ ...valid, ADMIN_USER_IDS: "me" })).toThrow(/ADMIN_USER_IDS/);
   });
 
   it("names missing variables without printing any values", () => {

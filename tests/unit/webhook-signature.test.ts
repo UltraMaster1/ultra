@@ -65,6 +65,19 @@ describe("isAllowedRedirect", () => {
       "javascript:alert(1)",
       "not a url",
       "https://-bad.ultraapps.com",
+      "https://preview.ultraapps.com/x",
+      "https://www.ultraapps.com",
     ]) expect(ok(u), u).toBe(false);
+  });
+
+  it("normalises case and trailing dots in the host the URL parser gives us", () => {
+    expect(ok("https://GETULTRA.COM/app")).toBe(true);
+    expect(ok("https://getultra.com./app")).toBe(false);
+  });
+
+  it("restricts an app's emails to that app only", () => {
+    expect(isAllowedRedirect("https://yoga.ultraapps.com/auth/callback", "getultra.com", "ultraapps.com", "yoga")).toBe(true);
+    expect(isAllowedRedirect("https://evil.ultraapps.com/auth/callback", "getultra.com", "ultraapps.com", "yoga")).toBe(false);
+    expect(isAllowedRedirect("https://getultra.com/app", "getultra.com", "ultraapps.com", "yoga")).toBe(false);
   });
 });
