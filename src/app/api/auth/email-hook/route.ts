@@ -3,10 +3,12 @@ import { serverEnv } from "@/env";
 import { BRAND } from "@/config/brand";
 import { adminClient } from "@/lib/supabase/admin";
 import { buildAuthEmails } from "@/lib/auth-emails";
+import { resendRequest, resolveAuthRedirect } from "@/lib/auth-redirect";
 import { verifyStandardWebhook } from "@/lib/webhook-signature";
 
 // Supabase Auth "Send Email" hook: every auth email goes through Resend, not Supabase's
-// rate-limited SMTP. Signature verified, each delivery sent once, redirects limited to our hosts.
+// rate-limited SMTP. Signature verified; links only lead to our root domain or a published app;
+// Resend's idempotency key (remembered 24 h) makes retries and replays send each email once.
 
 const payload = z.object({
   user: z.object({ email: z.email(), new_email: z.email().optional() }),
@@ -36,37 +38,21 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = payload.safeParse(safeJson(body));
   if (!parsed.success) return Response.json({ error: "invalid payload" }, { status: 400 });
 
-  // Send each delivery once: a replayed or retried request inside the signature window is a no-op.
   const db = adminClient();
-  const claim = await db.from("hook_deliveries").insert({ webhook_id: webhookId });
-  if (claim.error) {
-    if (claim.error.code === "23505") return Response.json({});
-    return Response.json({ error: "storage error" }, { status: 500 });
-  }
+  const redirect = await resolveAuthRedirect(
+    parsed.data.email_data.redirect_to,
+    { rootDomain: env.ROOT_DOMAIN, appsDomain: env.APPS_DOMAIN },
+    async (slug) => {
+      const { data } = await db.from("apps").select("id").eq("slug", slug).eq("status", "published").maybeSingle();
+      return data !== null;
+    },
+  );
 
-  const emails = buildAuthEmails(parsed.data, {
-    supabaseUrl: env.SUPABASE_URL,
-    rootDomain: env.ROOT_DOMAIN,
-    appsDomain: env.APPS_DOMAIN,
-    brandName: BRAND.name,
-  });
-
+  const emails = buildAuthEmails(parsed.data, { supabaseUrl: env.SUPABASE_URL, brandName: BRAND.name, redirect });
   for (const email of emails) {
-    const sent = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-        // Resend drops a repeat with the same key, so a retry after a timeout never sends twice.
-        "Idempotency-Key": `${webhookId}:${email.to}`,
-      },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email.to], subject: email.subject, text: email.text }),
-    });
-    if (!sent.ok) {
-      // Release the claim so Supabase's retry can send it; no provider details leak.
-      await db.from("hook_deliveries").delete().eq("webhook_id", webhookId);
-      return Response.json({ error: "email provider error" }, { status: 502 });
-    }
+    const sent = await fetch("https://api.resend.com/emails", resendRequest(email, webhookId, { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }));
+    // Non-2xx makes Supabase retry; the same idempotency key means nothing is sent twice.
+    if (!sent.ok) return Response.json({ error: "email provider error" }, { status: 502 });
   }
   return Response.json({});
 }

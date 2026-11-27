@@ -41,6 +41,11 @@ describe("secret scan", () => {
     });
   }
 
+  it("catches a Supabase service-role key assigned in an env file", () => {
+    const r = scan(repo({ "app.env": `SUPABASE_SERVICE_ROLE_KEY=${FAKES.jwtEs256}\nOTHER=${FAKES.supabase}` }));
+    expect(r.status).toBe(1);
+  });
+
   it("does not flag ordinary words that merely contain a key prefix", () => {
     expect(scan(repo({ "doc.md": "<core_architecture_decision> and more_text_than_twenty_chars_here" })).status).toBe(0);
   });

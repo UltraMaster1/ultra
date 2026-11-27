@@ -30,6 +30,7 @@ describe("server env", () => {
   it("refuses an empty or short email hook secret", () => {
     expect(() => parseServerEnv({ ...valid, SEND_EMAIL_HOOK_SECRET: "v1,whsec_" })).toThrow(/SEND_EMAIL_HOOK_SECRET/);
     expect(() => parseServerEnv({ ...valid, SEND_EMAIL_HOOK_SECRET: "v1,whsec_dGVzdA==" })).toThrow(/SEND_EMAIL_HOOK_SECRET/);
+    expect(() => parseServerEnv({ ...valid, SEND_EMAIL_HOOK_SECRET: `v1,whsec_${Buffer.alloc(24, 1).toString("base64")}` })).not.toThrow();
   });
 
   it("refuses admin ids that are not UUIDs", () => {

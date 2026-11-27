@@ -10,6 +10,16 @@ alter default privileges for role postgres in schema public revoke all on sequen
 alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
 -- PUBLIC's EXECUTE on new functions is a database-wide default; it can only be removed globally.
 alter default privileges for role postgres revoke execute on functions from public;
+-- Objects made in the Supabase dashboard are owned by supabase_admin; lock its defaults too.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'supabase_admin') then
+    execute 'alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated';
+    execute 'alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated';
+    execute 'alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated';
+    execute 'alter default privileges for role supabase_admin revoke execute on functions from public';
+  end if;
+end $$;
 
 -- Plan limits mirrored from src/config/plans.ts (a unit test keeps them identical).
 create table public.plan_limits (
@@ -163,11 +173,15 @@ create table public.credit_grants (
   amount integer not null check (amount > 0),
   source text not null check (source in ('plan', 'topup', 'fix_refund')),
   period date not null,
+  plan_id text check (plan_id in ('free', 'builder', 'pro')),
   stripe_object_id text unique,
   created_at timestamptz not null default now(),
-  check ((source = 'topup') = (stripe_object_id is not null))
+  check ((source = 'topup') = (stripe_object_id is not null)),
+  check ((source = 'plan') = (plan_id is not null))
 );
-create unique index credit_grants_one_plan_grant_per_period on public.credit_grants (workspace_id, period) where source = 'plan';
+-- One grant per plan per period: a mid-month upgrade adds the new plan's grant once, and a
+-- replayed webhook can't add it twice.
+create unique index credit_grants_one_grant_per_plan_period on public.credit_grants (workspace_id, period, plan_id) where source = 'plan';
 
 create table public.security_checks (
   id bigint generated always as identity primary key,
@@ -250,11 +264,6 @@ create table public.anon_drafts (
   expires_at timestamptz not null default now() + interval '7 days'
 );
 
-create table public.hook_deliveries (
-  webhook_id text primary key check (char_length(webhook_id) <= 200),
-  received_at timestamptz not null default now()
-);
-
 create table public.rate_limits (
   key text primary key,
   tokens double precision not null,
@@ -304,8 +313,10 @@ language sql immutable set search_path = '' as $$
     'assets','cdn','preview','ultra','login','signin','sign-in','signup','account','accounts','secure',
     'verify','billing','pay','payments','auth','oauth','security','official','team','root'
   ])
-  or s ~ '(ultra|u1tra|ultr4|vltra)'
-  or s ~ '(^|-)(login|signin|log-in|sign-in|password|passwd|reset|verify|verification|secure|security|billing|invoice|payment|payments|paypal|stripe|bank|wallet|account|support|admin|official|appleid|apple|google|microsoft|amazon|meta|facebook|instagram|whatsapp)($|-)';
+  or s ~ '(^|-)(get|my|go|try|use|the)?(ultra|u1tra|ultr4|vltra)(s|app|apps|pay|hq|team|support|help|login|official)?($|-)'
+  or s ~ '(^|-)(login|log-in|signin|sign-in|password|passwd|verify|verification|appleid|paypal|stripe)($|-)'
+  or (s ~ '(^|-)(apple|google|microsoft|amazon|meta|facebook|instagram|whatsapp|chase|wellsfargo|bankofamerica)($|-)'
+      and s ~ '(^|-)(support|help|billing|invoice|payment|payments|pay|secure|security|account|accounts|admin|official|reset|bank|wallet|refund|recovery|id)($|-)');
 $$;
 
 alter table public.apps add constraint apps_slug_not_reserved check (not public.is_reserved_slug(slug));
@@ -338,8 +349,11 @@ declare
 begin
   if not public.is_member(p_workspace) then raise exception 'not allowed' using errcode = '42501'; end if;
   perform 1 from public.workspaces where id = p_workspace for update;  -- serialize concurrent creates
+  -- A plan only counts while it's paid up; otherwise the workspace gets Free limits.
   select pl.max_apps into lim
-  from public.subscriptions s join public.plan_limits pl on pl.plan_id = s.plan_id
+  from public.subscriptions s
+  join public.plan_limits pl
+    on pl.plan_id = case when s.status in ('active', 'trialing', 'past_due') then s.plan_id else 'free' end
   where s.workspace_id = p_workspace;
   select count(*) into n from public.apps where workspace_id = p_workspace;
   if lim is not null and n >= lim then

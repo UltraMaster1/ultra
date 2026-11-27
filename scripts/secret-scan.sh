@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Fails if anything that looks like a live secret is in any tracked or untracked (not ignored) file.
+# Supabase service-role keys are JWTs (eyJ…) or sb_secret_… keys; both are matched below.
 # Fails on any match (by output, not grep's exit code), and fails hard if git itself fails.
 set -euo pipefail
 DIR="${SCAN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"

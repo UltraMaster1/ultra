@@ -1,5 +1,17 @@
 import type { NextConfig } from "next";
 
+const root = (process.env.ROOT_DOMAIN ?? "getultra.com").toLowerCase();
+
+const common = [
+  // Auth codes and tokens in URLs must never leak to third parties via the Referer header.
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // No includeSubDomains/preload until both domains are verified to serve HTTPS everywhere.
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+];
+const PREVIEW_HOST = "preview\\..+";
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
@@ -12,16 +24,21 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      { source: "/:path*", headers: common },
+      // Everywhere except the preview host: never framed by anyone.
       {
         source: "/:path*",
+        missing: [{ type: "host", value: PREVIEW_HOST }],
         headers: [
-          // Auth codes and tokens in URLs must never leak to third parties via the Referer header.
-          { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
+      },
+      // The builder's live preview may be framed only by the builder itself.
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: PREVIEW_HOST }],
+        headers: [{ key: "Content-Security-Policy", value: `frame-ancestors https://${root}` }],
       },
     ];
   },

@@ -46,3 +46,26 @@ test("Tailwind utilities are generated (muted text uses the token colour)", asyn
   // --muted-foreground: #66666b light / #98989d dark. Unstyled text would be the body colour.
   expect(["rgb(102, 102, 107)", "rgb(152, 152, 157)"]).toContain(color);
 });
+
+test("the builder preview host may be framed only by the root domain; everything else never", async ({ request }) => {
+  const normal = await request.get("/");
+  expect(normal.headers()["x-frame-options"]).toBe("DENY");
+  expect(normal.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  const preview = await request.get("/", { headers: { Host: "preview.ultraapps.com" } });
+  expect(preview.headers()["x-frame-options"]).toBeUndefined();
+  expect(preview.headers()["content-security-policy"]).toBe("frame-ancestors https://getultra.com");
+});
+
+test("design details: theme colour, font preloads, type scale and logo proportions", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", /#(ffffff|000000)/);
+  await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(2);
+  const h1 = await page.getByRole("heading", { level: 1 }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(h1).toBe(info.project.name === "phone" ? 32 : 48);
+  const ratio = await page.locator("main svg").first().evaluate((svg) => {
+    const word = svg.nextElementSibling as HTMLElement;
+    return parseFloat(getComputedStyle(word).fontSize) / svg.getBoundingClientRect().height;
+  });
+  expect(ratio).toBeGreaterThan(0.6);
+  expect(ratio).toBeLessThan(0.85);
+});

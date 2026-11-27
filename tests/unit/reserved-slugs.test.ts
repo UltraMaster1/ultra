@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BRAND_PATTERN, RESERVED_SLUGS, SENSITIVE_WORD_PATTERN, isReservedSlug } from "@/config/reserved-slugs";
+import { ALWAYS_PATTERN, BIG_BRAND_PATTERN, RESERVED_SLUGS, RISKY_WORD_PATTERN, ULTRA_PATTERN, isReservedSlug } from "@/config/reserved-slugs";
 
 const sql = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261127000000_init.sql"), "utf8");
 const fn = sql.slice(sql.indexOf("create function public.is_reserved_slug"), sql.indexOf("alter table public.apps add constraint apps_slug_not_reserved"));
@@ -13,12 +13,15 @@ describe("reserved slugs: TypeScript and SQL agree", () => {
   });
 
   it("same patterns", () => {
-    expect(fn).toContain(`s ~ '${BRAND_PATTERN}'`);
-    expect(fn).toContain(`s ~ '${SENSITIVE_WORD_PATTERN}'`);
+    for (const p of [ULTRA_PATTERN, ALWAYS_PATTERN, BIG_BRAND_PATTERN, RISKY_WORD_PATTERN]) expect(fn).toContain(`s ~ '${p}'`);
   });
 
   it("blocks impersonation and allows ordinary names", () => {
-    for (const s of ["preview", "admin", "getultra", "stripe-billing", "apple-support"]) expect(isReservedSlug(s), s).toBe(true);
-    for (const s of ["yoga-club", "bakery", "pinkapron"]) expect(isReservedSlug(s), s).toBe(false);
+    for (const s of ["preview", "admin", "ultra", "getultra", "ultrapay", "ultraapps", "myultra", "ultra-pay", "pay-ultra", "u1tra-login", "stripe-billing", "password-reset", "apple-support", "google-account"]) {
+      expect(isReservedSlug(s), s).toBe(true);
+    }
+    for (const s of ["yoga-club", "bakery", "pinkapron", "ultrasound-clinic", "apple-orchard", "reset-fitness", "support-group", "meta-yoga"]) {
+      expect(isReservedSlug(s), s).toBe(false);
+    }
   });
 });

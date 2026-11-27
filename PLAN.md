@@ -100,7 +100,7 @@ video   = { provider: 'youtube'|'vimeo', id: /^[A-Za-z0-9_-]{6,20}$/ } // embed 
 
 - Gated bodies live in `gated_content` (RLS) and files in **private Storage behind short-lived signed URLs**. Gated routes are dynamic, `no-store`, and never cached in shared caches.
 - **The publish gate walks the spec tree** for any remaining `Placeholder` values, and runs a **claim detector** over all copy for numbers and social-proof claims ("10,000 members", "#1", "rated", "trusted by"). Findings block publish until the founder confirms or edits them.
-- Imagery in v1: flat, palette-derived shapes and type-led layouts (no gradients, no stock photos, no AI images of people). Founder uploads come in M5.75. Founder uploads come in M5.75.
+- Imagery in v1: flat, palette-derived shapes and type-led layouts (no gradients, no stock photos, no AI images of people). Founder uploads come in M5.75.
 
 ---
 

@@ -14,7 +14,7 @@ const TENANT_TABLES = [
   "app_plans", "app_members", "payments", "subscriptions", "ai_usage", "credit_grants", "security_checks",
   "moderation_flags", "audit_log", "referrals", "gated_content",
 ] as const;
-const SERVICE_ONLY = ["stripe_events", "anon_drafts", "rate_limits", "hook_deliveries", "plan_limits"] as const;
+const SERVICE_ONLY = ["stripe_events", "anon_drafts", "rate_limits", "plan_limits"] as const;
 
 describe("row level security is on everywhere", () => {
   it("every public table has RLS enabled", async () => {
@@ -87,7 +87,7 @@ describe("tenant isolation", () => {
 describe("founders cannot write billing, access, money or publish state", () => {
   const forbidden: Array<[string, (tx: Parameters<Parameters<typeof as>[1]>[0], x: Seed) => Promise<unknown>]> = [
     ["upgrade own plan", (tx, x) => tx`update public.subscriptions set plan_id = 'pro' where workspace_id = ${x.wsA}`],
-    ["grant own credits", (tx, x) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${x.wsA}, 9999, 'topup', current_date)`],
+    ["grant own credits", (tx, x) => tx`insert into public.credit_grants (workspace_id, amount, source, period, stripe_object_id) values (${x.wsA}, 9999, 'topup', current_date, 'cs_fake')`],
     ["fake a payment", (tx, x) => tx`insert into public.payments (app_id, workspace_id, stripe_object_id, stripe_account_id, amount_cents, fee_cents, fee_rate_bps, status) values (${x.appA}, ${x.wsA}, 'pi_fake', 'acct', 100, 0, 0, 'succeeded')`],
     ["edit a payment", (tx, x) => tx`update public.payments set fee_cents = 0 where workspace_id = ${x.wsA}`],
     ["grant a member access", (tx, x) => tx`insert into public.app_members (app_id, workspace_id, user_id, stripe_status) values (${x.appA}, ${x.wsA}, ${x.member}, 'active')`],
@@ -322,9 +322,51 @@ describe("red-team regressions (M1 review)", () => {
     expect(fns).toEqual([]);
   });
 
-  it("a plan credit grant can't be counted twice for the same period", async () => {
-    const msg = await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${s.wsA}, 30, 'plan', current_date)`);
+  it("a plan credit grant can't be counted twice for the same plan and period", async () => {
+    const msg = await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period, plan_id) values (${s.wsA}, 30, 'plan', current_date, 'free')`);
     expect(msg).toMatch(/duplicate key/);
+  });
+
+  it("a mid-month upgrade can add the new plan's grant once", async () => {
+    await as("service_role", async (tx) => {
+      await tx`insert into public.credit_grants (workspace_id, amount, source, period, plan_id) values (${s.wsA}, 270, 'plan', current_date, 'builder')`;
+      await expect(tx`insert into public.credit_grants (workspace_id, amount, source, period, plan_id) values (${s.wsA}, 270, 'plan', current_date, 'builder')`).rejects.toThrow(/duplicate key/);
+    });
+  });
+
+  it("a plan grant must name its plan", async () => {
+    expect(await refused("service_role", (tx) => tx`insert into public.credit_grants (workspace_id, amount, source, period) values (${s.wsA}, 30, 'plan', current_date - 40)`)).toMatch(/check constraint/);
+  });
+
+  it("an unpaid or canceled plan falls back to Free app limits", async () => {
+    for (const status of ["canceled", "unpaid", "incomplete_expired"]) {
+      await sql`update public.subscriptions set plan_id = 'pro', status = ${status} where workspace_id = ${s.wsA}`;
+      const msg = await refused(s.userA, (tx) => tx`select public.create_app(${s.wsA}, 'x', ${"lapsed-" + crypto.randomUUID().slice(0, 6)})`);
+      expect(msg, status).toMatch(/app limit reached/);
+    }
+    await sql`update public.subscriptions set plan_id = 'pro', status = 'past_due' where workspace_id = ${s.wsA}`;
+    await as(s.userA, (tx) => tx`select public.create_app(${s.wsA}, 'x', ${"grace-" + crypto.randomUUID().slice(0, 6)})`);
+    await sql`update public.subscriptions set plan_id = 'free', status = 'active' where workspace_id = ${s.wsA}`;
+  });
+
+  it("the money ledger refuses impossible rows", async () => {
+    expect(await refused("service_role", (tx) => tx`update public.subscriptions set status = 'whatever' where workspace_id = ${s.wsA}`)).toMatch(/check constraint/);
+    expect(await refused("service_role", (tx) => tx`update public.payments set amount_refunded_cents = amount_cents + 1 where workspace_id = ${s.wsA}`)).toMatch(/check constraint/);
+    expect(await refused("service_role", (tx) => tx`update public.payments set fee_rate_bps = 10001 where workspace_id = ${s.wsA}`)).toMatch(/check constraint/);
+    const [pb] = await sql`insert into public.app_plans (app_id, workspace_id, name, amount_cents, interval) values (${s.appB}, ${s.wsB}, 'Other', 900, 'month') returning id`;
+    expect(await refused("service_role", (tx) => tx`update public.payments set app_plan_id = ${pb!.id} where workspace_id = ${s.wsA}`)).toMatch(/foreign key/);
+    const [mb] = await sql`insert into public.app_members (app_id, workspace_id, user_id, stripe_status) values (${s.appB}, ${s.wsB}, ${s.userA}, 'active') returning id`;
+    expect(await refused("service_role", (tx) => tx`update public.payments set app_member_id = ${mb!.id} where workspace_id = ${s.wsA}`)).toMatch(/foreign key/);
+  });
+
+  it("ordinary business names that only resemble risky words are allowed", async () => {
+    await sql`update public.subscriptions set plan_id = 'pro' where workspace_id = ${s.wsA}`;
+    await as(s.userA, async (tx) => {
+      for (const slug of ["ultrasound-clinic", "apple-orchard", "reset-fitness", "support-group"]) {
+        await tx`select public.create_app(${s.wsA}, 'x', ${slug})`;
+      }
+    });
+    await sql`update public.subscriptions set plan_id = 'free' where workspace_id = ${s.wsA}`;
   });
 
   it("credit grants must be positive and top-ups need a Stripe id", async () => {

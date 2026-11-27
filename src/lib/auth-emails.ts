@@ -1,5 +1,3 @@
-import { isAllowedRedirect } from "@/lib/webhook-signature";
-
 // Pure builder for auth emails, so the rules are unit-tested without a network.
 
 export type AuthEmailPayload = {
@@ -15,7 +13,8 @@ export type AuthEmailPayload = {
 
 export type AuthEmail = { to: string; subject: string; text: string };
 
-type Ctx = { supabaseUrl: string; rootDomain: string; appsDomain: string; brandName: string };
+/** `redirect` must already be resolved and checked (see resolveAuthRedirect). */
+type Ctx = { supabaseUrl: string; brandName: string; redirect: string };
 
 const SUBJECT: Record<AuthEmailPayload["email_data"]["email_action_type"], string> = {
   signup: "Confirm your email for {b}",
@@ -27,10 +26,8 @@ const SUBJECT: Record<AuthEmailPayload["email_data"]["email_action_type"], strin
 };
 
 export function buildAuthEmails(p: AuthEmailPayload, ctx: Ctx): AuthEmail[] {
-  const { email_action_type: type, token, token_hash, token_hash_new, redirect_to } = p.email_data;
-  const redirect = isAllowedRedirect(redirect_to, ctx.rootDomain, ctx.appsDomain)
-    ? redirect_to
-    : `https://${ctx.rootDomain}/app`;
+  const { email_action_type: type, token, token_hash, token_hash_new } = p.email_data;
+  const { redirect } = ctx;
   const subject = SUBJECT[type].replace("{b}", ctx.brandName);
 
   const link = (hash: string) => {
