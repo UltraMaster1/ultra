@@ -422,3 +422,26 @@ describe("published-address lookup used by the email hook", () => {
     await sql`update public.apps set status = ${app!.status} where id = ${s.appB}`;
   });
 });
+
+describe("advisor hardening (migration 20261127010000)", () => {
+  it("policy helpers are not reachable through the public API schema", async () => {
+    const exposed = await sql`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+      order by 1`;
+    expect(exposed.map((r) => r.proname)).toEqual(["create_app", "create_workspace", "publish_app", "unpublish_app"]);
+  });
+
+  it("every foreign key has a covering index", async () => {
+    const missing = await sql`
+      select c.conrelid::regclass::text as tbl, c.conname
+      from pg_constraint c
+      where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+        and not exists (
+          select 1 from pg_index i
+          where i.indrelid = c.conrelid
+            and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
+            and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey
+        )`;
+    expect(missing).toEqual([]);
+  });
+});

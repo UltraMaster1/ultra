@@ -1,6 +1,6 @@
 # Ultra — PLAN.md (M0)
 
-Status: **M0 approved 2026-11-27 (domains, payments model, accounts). M1 in progress.**
+Status: **M0 approved. M1 complete and live on Supabase (2026-11-27); awaiting approval to start M2.**
 Source brief: `docs/MASTER_PROMPT.md`. Last updated: 2026-11-27.
 
 ---
@@ -181,7 +181,7 @@ Decided 2026-11-27: Ultra (this product) has its own repo, database and deploy a
 ## 10. Milestones (scope assignments from review included)
 
 - [x] **M0 Plan** — approved 2026-11-27
-- [ ] **M1 Foundation** (in review) — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
+- [x] **M1 Foundation** (done 2026-11-27; awaiting founder approval) — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
 - [ ] **M2 Template** — renderer for a sample spec, every state designed, sandboxed preview origin, Lighthouse 95+
 - [ ] **M3 AI builder** — clarify → streamed sectional build → section edits → **click-to-edit text in place** → caps, free-fix rules, kill switch
 - [ ] **M4 Payments** — Express onboarding (US), direct charges, checkout binding, access gating (§3.1), refunds, disputes, `charges_enabled` loss, gated content with signed URLs, e2e for each

@@ -19,6 +19,10 @@ begin
     execute 'alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated';
     execute 'alter default privileges for role supabase_admin revoke execute on functions from public';
   end if;
+exception when insufficient_privilege then
+  -- Not every Supabase plan lets postgres change supabase_admin's defaults. The CI catalog test
+  -- (no anon grants on any public table or function) still catches anything exposed later.
+  raise notice 'skipped supabase_admin default privileges: %', sqlerrm;
 end $$;
 
 -- Plan limits mirrored from src/config/plans.ts (a unit test keeps them identical).
