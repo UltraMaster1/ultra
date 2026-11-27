@@ -35,8 +35,15 @@ export async function proxy(request: NextRequest) {
   return NextResponse.rewrite(url, { request: { headers } });
 }
 
+// A complete, self-contained page (no app data, no scripts), so a missing address is a real 404
+// that still looks designed. Colours follow the visitor's light/dark setting.
+const NOT_FOUND_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Nothing here</title><style>:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--muted:#66666b;--link:#0066cc}@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--link:#2997ff}}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}main{padding:24px;max-width:28rem}h1{font-size:32px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}p{margin:0 0 16px;color:var(--muted)}a{display:inline-flex;min-height:44px;align-items:center;color:var(--link)}</style></head><body><main><h1>Nothing here</h1><p>This address doesn’t lead to a page, or the app isn’t live yet. Check the link and try again.</p><a href="https://getultra.com">Made with Ultra</a></main></body></html>`;
+
 function notFound() {
-  return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  return new NextResponse(NOT_FOUND_HTML, {
+    status: 404,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 export const config = {

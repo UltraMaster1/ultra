@@ -97,3 +97,11 @@ test("every interactive target is at least 44px tall", async ({ page }) => {
   );
   expect(small).toEqual([]);
 });
+
+test("a missing app shows a designed 404 page with a real 404 status", async ({ page }) => {
+  const res = await page.goto(app("nope"));
+  expect(res?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Nothing here" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Made with Ultra" })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+});
