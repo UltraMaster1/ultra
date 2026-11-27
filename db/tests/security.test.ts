@@ -107,6 +107,8 @@ describe("founders cannot write billing, access, money or publish state", () => 
     ["record a Stripe event", (tx) => tx`insert into public.stripe_events (event_id, type, source) values ('evt_x', 'x', 'connect')`],
     ["suspend or unsuspend via admin function", (tx, x) => tx`select public.admin_set_suspended(${x.appA}, false, ${x.userA})`],
     ["use the rate limiter directly", (tx) => tx`select public.rate_limit_take('k', 10, 1, 1)`],
+    ["spend an anonymous draft's AI calls", (tx) => tx`select public.anon_draft_take_call(gen_random_uuid(), 99)`],
+    ["refund an anonymous draft's AI calls", (tx) => tx`select public.anon_draft_refund_call(gen_random_uuid())`],
     ["create a second workspace member", (tx, x) => tx`insert into public.workspace_members (workspace_id, user_id) values (${x.wsA}, ${x.member})`],
   ];
 
@@ -220,6 +222,27 @@ describe("paid content is only readable by paying members", () => {
     const mine = await as(s.member, (tx) => tx`select 1 from public.gated_content where app_id = ${s.appA} and content_id = 'mine'`);
     expect(vip.length).toBe(0);
     expect(mine.length).toBe(1);
+  });
+});
+
+describe("anonymous drafts", () => {
+  it("AI calls are taken atomically up to the cap, refunded, and refused once expired", async () => {
+    const out = await as("service_role", async (tx) => {
+      const [d] = await tx`insert into public.anon_drafts (cookie_hash) values (${crypto.randomUUID()}) returning id`;
+      const takes: boolean[] = [];
+      for (let i = 0; i < 3; i++) takes.push((await tx`select public.anon_draft_take_call(${d!.id}, 2) as ok`)[0]!.ok as boolean);
+      await tx`select public.anon_draft_refund_call(${d!.id})`;
+      takes.push((await tx`select public.anon_draft_take_call(${d!.id}, 2) as ok`)[0]!.ok as boolean);
+      await tx`update public.anon_drafts set expires_at = now() - interval '1 second', ai_calls = 0 where id = ${d!.id}`;
+      takes.push((await tx`select public.anon_draft_take_call(${d!.id}, 2) as ok`)[0]!.ok as boolean);
+      return takes;
+    });
+    expect(out).toEqual([true, true, false, true, false]);
+  });
+
+  it("no real app may take a draft-<id> slug", async () => {
+    const [r] = await as("service_role", (tx) => tx`select public.is_reserved_slug('draft-abc') as a, public.is_reserved_slug('drafthouse') as b`);
+    expect([r!.a, r!.b]).toEqual([true, false]);
   });
 });
 

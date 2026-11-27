@@ -26,6 +26,10 @@ const schema = z.object({
   // Signs private preview links (HMAC). At least 32 random characters; rotate to revoke all links.
   PREVIEW_SIGNING_SECRET: z.string().min(32),
   EMAIL_FROM: z.string().min(3).default("Ultra <hello@getultra.com>"),
+  // The builder's model key. Optional so the site boots without it; AI routes say "paused" instead.
+  ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-").optional(),
+  // Kill switch: the most tokens all anonymous drafts together may spend per day.
+  ANON_AI_DAILY_TOKEN_CAP: z.coerce.number().int().min(0).optional(),
   ADMIN_USER_IDS: z
     .string()
     .default("")
@@ -49,7 +53,7 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
     throw new Error("Invalid or missing server environment variables: ROOT_DOMAIN, APPS_DOMAIN (required in production)");
   }
   // Test-only switches must never reach a real deploy (Vercel sets VERCEL_ENV on every deploy).
-  const testOnly = ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS"].filter((k) => source[k] === "1");
+  const testOnly = ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS", "ULTRA_TEST_MODE"].filter((k) => source[k] === "1");
   if (source.VERCEL_ENV && testOnly.length) {
     throw new Error(`Test-only switches are set on a deploy: ${testOnly.join(", ")}`);
   }

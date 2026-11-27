@@ -51,7 +51,7 @@ describe("server env", () => {
   });
 
   it("refuses test-only switches on a real deploy", () => {
-    for (const k of ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS"]) {
+    for (const k of ["ULTRA_FIXTURES", "ALLOW_LOCALHOST_APPS", "ULTRA_TEST_MODE"]) {
       expect(() => parseServerEnv({ ...valid, VERCEL_ENV: "production", [k]: "1" })).toThrow(k);
       expect(() => parseServerEnv({ ...valid, VERCEL_ENV: "preview", [k]: "1" })).toThrow(k);
       expect(() => parseServerEnv({ ...valid, [k]: "1" })).not.toThrow();

@@ -77,20 +77,23 @@ export const TYPE_PAIRINGS = ["modern", "editorial", "friendly", "technical"] as
 export const LANGS = ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "sv", "ar", "he", "fa", "ur", "hi", "ja", "ko", "zh"] as const;
 export const RTL_LANGS: ReadonlySet<string> = new Set(["ar", "he", "fa", "ur"]);
 
+export const Brand = z
+  .object({
+    name: text(60),
+    tagline: text(120, 0),
+    lang: z.enum(LANGS).optional(),
+    tone: z.enum(["friendly", "premium", "bold", "calm", "playful"]),
+    palette: z.object({ accent: hex, mode: z.enum(["light", "dark", "auto"]) }).strict(),
+    typePairing: z.enum(TYPE_PAIRINGS),
+    imageryStyle: z.enum(["abstract", "none"]),
+  })
+  .strict();
+export type Brand = z.infer<typeof Brand>;
+
 export const AppSpec = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
-    brand: z
-      .object({
-        name: text(60),
-        tagline: text(120, 0),
-        lang: z.enum(LANGS).optional(),
-        tone: z.enum(["friendly", "premium", "bold", "calm", "playful"]),
-        palette: z.object({ accent: hex, mode: z.enum(["light", "dark", "auto"]) }).strict(),
-        typePairing: z.enum(TYPE_PAIRINGS),
-        imageryStyle: z.enum(["abstract", "none"]),
-      })
-      .strict(),
+    brand: Brand,
     sections: z.array(Section).min(1).max(8),
     plans: z.array(Plan).min(1).max(4),
     content: z.array(ContentRef).max(50),

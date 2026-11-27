@@ -25,9 +25,12 @@ export const BIG_BRAND_PATTERN =
 export const RISKY_WORD_PATTERN =
   "(^|-)(support|help|billing|invoice|payment|payments|pay|secure|security|account|accounts|admin|official|reset|bank|wallet|refund|recovery|id)($|-)";
 
+// Draft previews are addressed as draft-<id> (see lib/drafts); no real app may take that shape.
+export const DRAFT_PATTERN = "^draft-";
+
 const reserved = new Set<string>(RESERVED_SLUGS);
-const [ultra, always, joined, bigBrand, risky] = [ULTRA_PATTERN, ALWAYS_PATTERN, JOINED_PATTERN, BIG_BRAND_PATTERN, RISKY_WORD_PATTERN].map((p) => new RegExp(p)) as [RegExp, RegExp, RegExp, RegExp, RegExp];
+const [ultra, always, joined, bigBrand, risky, draft] = [ULTRA_PATTERN, ALWAYS_PATTERN, JOINED_PATTERN, BIG_BRAND_PATTERN, RISKY_WORD_PATTERN, DRAFT_PATTERN].map((p) => new RegExp(p)) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
 
 export function isReservedSlug(slug: string): boolean {
-  return reserved.has(slug) || ultra.test(slug) || always.test(slug) || joined.test(slug) || (bigBrand.test(slug) && risky.test(slug));
+  return reserved.has(slug) || draft.test(slug) || ultra.test(slug) || always.test(slug) || joined.test(slug) || (bigBrand.test(slug) && risky.test(slug));
 }
