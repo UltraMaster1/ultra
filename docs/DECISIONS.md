@@ -18,3 +18,14 @@ Newest first. Both the product session and the marketing-site session read this 
 - **Spec shape:** exactly one hero, first (one h1, correct heading order); at most one pricing section; colour mode `light | dark | auto` (auto follows the visitor via `light-dark()`); near-grey accents become a deliberate monochrome look.
 - **Claim detector** (`src/lib/spec/claims.ts`) flags counts, ratings, testimonials, press and superlatives in copy. It is enforced at publish in M5.
 - **Edge-case fixtures** (`src/lib/spec/fixtures.ts`) are served only with `ULTRA_FIXTURES=1`; env.ts refuses that and `ALLOW_LOCALHOST_APPS` on any Vercel deploy. They feed the e2e audit (layout, headings, ids, 44 px targets, AA contrast) and Lighthouse.
+
+## 2026-11-27 · Competitor teardown → roadmap
+- Studied Base44, Lovable, Bolt, Replit, v0, Whop, Skool, Patreon, Kajabi and Gumroad (doc: "Ultra: Competitor Teardown"). The builders win on one-prompt-to-live and self-serve freemium, and lose users on credit-burning bug loops, security holes and apps going dark. The membership platforms win on distribution (affiliates on by default, discovery, paid reach) and engagement (points, levels, chat).
+- Adopted into PLAN.md: refund-on-failure, fixed edit prices, undo/restore and a stop button (M3); trials, coupons, dunning and two-click cancel (M4); never-dark published apps and an opt-in showcase (M5); new M5.9 growth loops (per-app affiliates, founder referrals, verified-signal discovery); new M8 engagement sections.
+- Pricing unchanged for now: higher plans already buy a lower fee (Skool's model). Revisit with real usage at M5.5.
+
+## 2026-11-27 · M2 verifier findings (all fixed)
+- Rich text runs under a per-call work budget and a nesting cap; pathological input renders as plain text (100k-character bodies parse in milliseconds).
+- The claim detector reads text as a visitor sees it (no Markdown, no invisible characters, NFKC), so "**10,000** members" is caught.
+- Spec gains `brand.lang`; generated apps have their own root layout that sets `<html lang dir>`. Ultra's product moved to the `(product)` route group.
+- The bare apps domain serves nothing (D6).

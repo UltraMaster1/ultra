@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { BRAND } from "@/config/brand";
-import "./globals.css";
+import "../globals.css";
 
 export const metadata: Metadata = {
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },

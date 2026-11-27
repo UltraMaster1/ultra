@@ -8,7 +8,12 @@ describe("host routing", () => {
   it("serves the product on the root domain and bare localhost", () => {
     expect(r("getultra.com")).toEqual({ kind: "product" });
     expect(r("localhost:3000")).toEqual({ kind: "product" });
-    expect(r("ultraapps.com")).toEqual({ kind: "product" });
+  });
+
+  it("serves nothing on the bare apps domain, which every tenant shares", () => {
+    expect(r("ultraapps.com")).toEqual({ kind: "not-found" });
+    expect(r("UltraApps.com:443")).toEqual({ kind: "not-found" });
+    expect(r("ultraapps.com.")).toEqual({ kind: "not-found" });
   });
 
   it("routes app subdomains, with ports and case ignored", () => {

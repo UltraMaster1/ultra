@@ -56,4 +56,18 @@ describe("rich text", () => {
   it("leaves unmatched markers as text", () => {
     expect(html("a * b ** c [d")).toContain("a * b ** c [d");
   });
+
+  it("stays fast and safe on pathological input (falls back to plain text)", () => {
+    for (const input of ["[".repeat(100_000), "*".repeat(100_000), "**a".repeat(33_000), "[a](".repeat(25_000), "[".repeat(5000) + "x" + "](https://a.com)".repeat(5000)]) {
+      const t = performance.now();
+      const out = parseInline(input);
+      expect(performance.now() - t, input.slice(0, 8)).toBeLessThan(250);
+      expect(out.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("caps nesting depth", () => {
+    const deep = "[".repeat(20) + "x" + "](https://a.com)".repeat(20);
+    expect(() => renderToStaticMarkup(<RichText source={deep} />)).not.toThrow();
+  });
 });

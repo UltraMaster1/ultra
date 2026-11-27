@@ -182,14 +182,16 @@ Decided 2026-11-27: Ultra (this product) has its own repo, database and deploy a
 
 - [x] **M0 Plan** — approved 2026-11-27
 - [x] **M1 Foundation** (done 2026-11-27; awaiting founder approval) — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
-- [ ] **M2 Template** — renderer for a sample spec, every state designed, sandboxed preview origin, Lighthouse 95+
-- [ ] **M3 AI builder** — clarify → streamed sectional build → section edits → **click-to-edit text in place** → caps, free-fix rules, kill switch
-- [ ] **M4 Payments** — Express onboarding (US), direct charges, checkout binding, access gating (§3.1), refunds, disputes, `charges_enabled` loss, gated content with signed URLs, e2e for each
-- [ ] **M5 Publish** — security gate (incl. webhook health and claim detector), APPS_DOMAIN routing, publish/unpublish RPCs, live-mode test purchase via 100%-off code, revenue dashboard
+- [x] **M2 Template** (done 2026-11-27; awaiting founder approval) — renderer for a sample spec, every state designed, signed private previews, edge-case fixtures, Lighthouse 95+
+- [ ] **M3 AI builder** — clarify → streamed sectional build → section edits → **click-to-edit text in place** → caps, free-fix rules, kill switch. From the teardown: live preview of the founder's own app within a minute; fixed credit price shown before each edit; failed generations refund automatically; undo and free restore of any version; a stop button that always works
+- [ ] **M4 Payments** — Express onboarding (US), direct charges, checkout binding, access gating (§3.1), refunds, disputes, `charges_enabled` loss, gated content with signed URLs, e2e for each. From the teardown: free trials, coupons, annual discounts, failed-payment recovery with a members-in-retry view, two-click cancellation
+- [ ] **M5 Publish** — security gate (incl. webhook health and claim detector), APPS_DOMAIN routing, publish/unpublish RPCs, live-mode test purchase via 100%-off code, revenue dashboard. lookupSite must validate the spec and refuse leftover placeholders itself, so the proxy decides every 404 before streaming. Published apps never go dark over credits (credits gate building only); opt-in showcase of live apps
 - [ ] **M5.5 Our billing** — plans.ts, Stripe Billing sync, pricing page + fee calculator (states Stripe's processing fee separately), limits, upgrade moments, top-ups, portal, grace period, fee-percent update job (D12)
 - [ ] **M5.75 Company essentials** — emails, analytics funnel, admin (D14), AUP classifier, **referral model + badge**, trust pages (Terms incl. chargeback and refund policy), support agent, changelog, founder image uploads
+- [ ] **M5.9 Growth loops** — per-app affiliate program on by default (founder sets the share, paid via Connect); Ultra founder-referral rate in plans.ts; opt-in discovery directory ranked only by verified signals (paying members, retention), never ratings or claims
 - [ ] **M6 Polish and hardening** — golden-path e2e under 15 minutes, a11y, performance, Sentry, final route-by-route security review, LAUNCH_CHECKLIST.md
 - [ ] **M7 Custom domains** (Builder feature; after launch) — Vercel domains API, verification, auth hand-off via APPS_DOMAIN
+- [ ] **M8 Template v2** (after launch) — member posts and comments, points, levels, streaks, leaderboard (new section types: still data, not code), gifted memberships
 
 ---
 

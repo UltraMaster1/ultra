@@ -20,9 +20,20 @@ export function safeHttpsUrl(raw: string): string | null {
   }
 }
 
+// Pathological input ("[[[[…", "*a*a*a…" with no closers) would make the scans below quadratic and
+// the nesting unbounded. Every scan step spends from a per-call budget proportional to the input,
+// and nesting is capped; past either limit the text renders literally. Normal prose never gets near.
+class TooComplex extends Error {}
+type Budget = { left: number; depth: number };
+const MAX_DEPTH = 6;
+const spend = (b: Budget) => {
+  if (--b.left < 0) throw new TooComplex();
+};
+
 /** Index of the next unescaped `marker` at or after `from`, or -1. */
-function findClosing(s: string, marker: string, from: number): number {
+function findClosing(s: string, marker: string, from: number, b: Budget): number {
   for (let i = from; i < s.length; i++) {
+    spend(b);
     if (s[i] === "\\") {
       i++;
       continue;
@@ -40,9 +51,10 @@ function findClosing(s: string, marker: string, from: number): number {
 }
 
 /** End of a link URL starting at `from` (just after "("), honouring balanced parentheses. */
-function urlEnd(s: string, from: number): number {
+function urlEnd(s: string, from: number, b: Budget): number {
   let depth = 0;
   for (let i = from; i < s.length; i++) {
+    spend(b);
     const c = s[i];
     if (c === " " || c === "\n") return -1;
     if (c === "(") depth++;
@@ -55,6 +67,17 @@ function urlEnd(s: string, from: number): number {
 }
 
 export function parseInline(s: string): Inline[] {
+  const budget: Budget = { left: 32 * s.length + 1024, depth: 0 };
+  try {
+    return parseWith(s, budget);
+  } catch (e) {
+    if (e instanceof TooComplex) return [{ kind: "text", value: s }];
+    throw e;
+  }
+}
+
+function parseWith(s: string, b: Budget): Inline[] {
+  if (++b.depth > MAX_DEPTH) throw new TooComplex();
   const out: Inline[] = [];
   let buf = "";
   const flush = () => {
@@ -68,28 +91,28 @@ export function parseInline(s: string): Inline[] {
       continue;
     }
     if (s.startsWith("**", i)) {
-      const end = findClosing(s, "**", i + 2);
+      const end = findClosing(s, "**", i + 2, b);
       if (end > i + 2) {
         flush();
-        out.push({ kind: "strong", children: parseInline(s.slice(i + 2, end)) });
+        out.push({ kind: "strong", children: parseWith(s.slice(i + 2, end), b) });
         i = end + 1;
         continue;
       }
     } else if (c === "*") {
-      const end = findClosing(s, "*", i + 1);
+      const end = findClosing(s, "*", i + 1, b);
       if (end > i + 1) {
         flush();
-        out.push({ kind: "em", children: parseInline(s.slice(i + 1, end)) });
+        out.push({ kind: "em", children: parseWith(s.slice(i + 1, end), b) });
         i = end;
         continue;
       }
     } else if (c === "[") {
-      const close = findClosing(s, "]", i + 1);
+      const close = findClosing(s, "]", i + 1, b);
       if (close > i + 1 && s[close + 1] === "(") {
-        const end = urlEnd(s, close + 2);
+        const end = urlEnd(s, close + 2, b);
         if (end > close + 2) {
           const href = safeHttpsUrl(s.slice(close + 2, end));
-          const children = parseInline(s.slice(i + 1, close));
+          const children = parseWith(s.slice(i + 1, close), b);
           flush();
           // An unsafe URL keeps the link text and drops the link.
           if (href) out.push({ kind: "link", children, href });
@@ -102,6 +125,7 @@ export function parseInline(s: string): Inline[] {
     buf += c;
   }
   flush();
+  b.depth--;
   return out;
 }
 

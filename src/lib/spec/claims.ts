@@ -29,13 +29,29 @@ function walk(value: unknown, path: string, out: { path: string; text: string }[
   }
 }
 
+/**
+ * The words a visitor actually reads: formatting markers, link syntax and escapes removed,
+ * invisible format characters (zero-width spaces and joiners) turned into spaces, and
+ * compatibility forms folded (full-width digits become 0–9), so "**10,000**", "[10,000](…)"
+ * and "10,000\u200bmembers" are judged like "10,000 members".
+ */
+export function readableText(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, " ")
+    .replace(/\[([^\]]*)\]\([^)\s]*\)?/g, "$1")
+    .replace(/\\([*[\]()\\])/g, "$1")
+    .replace(/[*_`~]/g, "")
+    .replace(/\s+/g, " ");
+}
+
 export function detectClaims(spec: AppSpec): Claim[] {
   const texts: { path: string; text: string }[] = [];
   walk(spec, "", texts);
   const found: Claim[] = [];
   for (const t of texts) {
     for (const [kind, re] of RULES) {
-      if (re.test(t.text)) {
+      if (re.test(readableText(t.text))) {
         found.push({ path: t.path, text: t.text, kind });
         break;
       }

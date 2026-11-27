@@ -58,7 +58,7 @@ export const FIXTURES: Record<string, AppSpec> = {
   },
   "fx-rtl": {
     schemaVersion: 1,
-    brand: { name: "نادي الصباح 🌅", tagline: "جلسات قصيرة كل صباح ✨", tone: "friendly", palette: { accent: "#ff2d55", mode: "dark" }, typePairing: "friendly", imageryStyle: "none" },
+    brand: { name: "نادي الصباح 🌅", tagline: "جلسات قصيرة كل صباح ✨", lang: "ar", tone: "friendly", palette: { accent: "#ff2d55", mode: "dark" }, typePairing: "friendly", imageryStyle: "none" },
     sections: [
       { type: "hero", headline: "ابدأ يومك بهدوء 🧘", subhead: "جلسات جديدة كل أسبوع.", ctaLabel: "الخطط" },
       { type: "features", title: "ماذا تحصل", items: [{ title: "فيديو 🎥", body: "جلسة جديدة كل يوم اثنين." }] },

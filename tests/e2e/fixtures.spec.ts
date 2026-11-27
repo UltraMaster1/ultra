@@ -99,8 +99,13 @@ test("auto mode follows the visitor's colour scheme, and both stay AA", async ({
 
 test("right-to-left copy reads right to left", async ({ page }) => {
   await page.goto(app("fx-rtl"));
-  const dir = await page.locator("h1").evaluate((e) => getComputedStyle(e).direction);
+  await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const dir = await page.locator("nav").evaluate((e) => getComputedStyle(e).direction);
   expect(dir).toBe("rtl");
+  await page.goto(app("fx-min"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
 });
 
 test("the preview keeps the viewer state on every link, and the header fits who is looking", async ({ page }, info) => {

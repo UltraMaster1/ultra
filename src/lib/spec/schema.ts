@@ -73,6 +73,10 @@ export type ContentRef = z.infer<typeof ContentRef>;
 
 export const TYPE_PAIRINGS = ["modern", "editorial", "friendly", "technical"] as const;
 
+/** The app's language (BCP-47), so the page declares it and reads in the right direction. */
+export const LANGS = ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "sv", "ar", "he", "fa", "ur", "hi", "ja", "ko", "zh"] as const;
+export const RTL_LANGS: ReadonlySet<string> = new Set(["ar", "he", "fa", "ur"]);
+
 export const AppSpec = z
   .object({
     schemaVersion: z.literal(SCHEMA_VERSION),
@@ -80,6 +84,7 @@ export const AppSpec = z
       .object({
         name: text(60),
         tagline: text(120, 0),
+        lang: z.enum(LANGS).optional(),
         tone: z.enum(["friendly", "premium", "bold", "calm", "playful"]),
         palette: z.object({ accent: hex, mode: z.enum(["light", "dark", "auto"]) }).strict(),
         typePairing: z.enum(TYPE_PAIRINGS),

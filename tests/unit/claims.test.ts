@@ -51,4 +51,10 @@ describe("claim detector", () => {
       expect(detectClaims(withHeadline(ok)), ok).toEqual([]);
     }
   });
+
+  it("sees through formatting, links, invisible characters and full-width digits", () => {
+    for (const sneaky of ["Join **10,000** members", "[10,000](https://a.com) members", "Only $**9**", "Join 10,000\u200bmembers", "Join １０，０００ members", "Rated *4.9* out of 5"]) {
+      expect(detectClaims(withHeadline(sneaky)).length, sneaky).toBeGreaterThan(0);
+    }
+  });
 });
