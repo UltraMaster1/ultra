@@ -32,6 +32,7 @@ export default defineConfig({
       PREVIEW_SIGNING_SECRET: TEST_PREVIEW_SECRET,
       ALLOW_LOCALHOST_APPS: "1",
       ULTRA_FIXTURES: "1",
+      ULTRA_TEST_MODE: "1",
     },
   },
 });

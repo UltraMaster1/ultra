@@ -42,7 +42,9 @@ export async function proxy(request: NextRequest) {
   for (const h of INTERNAL) headers.delete(h);
   const nonce = btoa(crypto.randomUUID());
   const root = (process.env.ROOT_DOMAIN ?? "getultra.com").toLowerCase();
-  const csp = contentSecurityPolicy(nonce, route.kind === "preview" ? `https://${root}` : null);
+  // The preview is framed only by the builder on ROOT_DOMAIN (and the local builder in dev/tests).
+  const framer = `https://${root}${allowLocalhost ? " http://localhost:*" : ""}`;
+  const csp = contentSecurityPolicy(nonce, route.kind === "preview" ? framer : null);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", csp);
 

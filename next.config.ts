@@ -11,7 +11,9 @@ const common = [
   // No includeSubDomains/preload until both domains are verified to serve HTTPS everywhere.
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
-const PREVIEW_HOST = `preview\\.${apps.replaceAll(".", "\\.")}`;
+// The preview host (and preview.localhost for dev/tests) may be framed, but only by the builder:
+// its frame-ancestors is set per request in proxy.ts. Every other host keeps frame-ancestors 'none'.
+const PREVIEW_HOST = `preview\\.(${apps.replaceAll(".", "\\.")}|localhost)(:\\d+)?`;
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

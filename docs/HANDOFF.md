@@ -14,7 +14,9 @@ Done:
 - [x] `src/lib/drafts/store.ts` (Supabase + in-memory test store), `session.ts` (__Host- cookie, hash stored)
 - [x] env: ANTHROPIC_API_KEY (optional; AI routes say "paused" without it), ANON_AI_DAILY_TOKEN_CAP, ULTRA_TEST_MODE (refused on deploys)
 
-Next, in order:
+Done since: registry reads drafts (validated, published-with-placeholders refused); preview framable by the local builder; API routes clarify/build/edit/draft with IP gate, daily kill switch, per-draft calls, refunds; tests/e2e/ai-api.spec.ts.
+
+Next, in order (items 1–3 done):
 1. `src/lib/sites/registry.ts`: `lookupSite("draft-<hex>")` reads the draft via `draftStore().byId` (status "draft", so only the signed preview can show it). Validate the spec and refuse placeholders-in-published inside lookupSite (verifier note).
 2. Proxy CSP: when `allowLocalhost`, frame-ancestors also allows `http://localhost:*` so the builder can frame the preview in dev/tests.
 3. API routes (Node runtime, no-store, JSON errors in plain words):

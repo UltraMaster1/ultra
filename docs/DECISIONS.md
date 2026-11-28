@@ -29,3 +29,8 @@ Newest first. Both the product session and the marketing-site session read this 
 - The claim detector reads text as a visitor sees it (no Markdown, no invisible characters, NFKC), so "**10,000** members" is caught.
 - Spec gains `brand.lang`; generated apps have their own root layout that sets `<html lang dir>`. Ultra's product moved to the `(product)` route group.
 - The bare apps domain serves nothing (D6).
+
+## 2026-11-27 · Positioning: commerce layer first, AI as the on-ramp
+- Founder concern: frontier models will absorb "prompt to app". Agreed for the builder; not for holding money, disputes, payouts, affiliates and discovery, which the labs won't run.
+- Ultra is pitched as "start selling memberships today, and we bring you customers". The AI builder stays as the fastest way in and improves for free as models improve.
+- Build order: finish M3 at current scope → M4 payments → M5 publish → M5.9 growth loops; further builder features wait.

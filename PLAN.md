@@ -180,6 +180,8 @@ Decided 2026-11-27: Ultra (this product) has its own repo, database and deploy a
 
 ## 10. Milestones (scope assignments from review included)
 
+**Order changed 2026-11-27 (positioning):** prompt-to-app is being commoditised by the model labs, so the AI builder is Ultra's on-ramp, not its moat. The moat is the money layer and the network: payments through Connect, affiliates and discovery. M3 ships at its current scope, then M4 payments, M5 publish and M5.9 growth loops come before any further builder work.
+
 - [x] **M0 Plan** — approved 2026-11-27
 - [x] **M1 Foundation** (done 2026-11-27; awaiting founder approval) — repo, strict TS, tokens, shadcn, env validation, schema with per-command RLS + full isolation/forbidden-write tests, rate-limit function, Send Email Hook → Resend, shared alignment files, CI
 - [x] **M2 Template** (done 2026-11-27; awaiting founder approval) — renderer for a sample spec, every state designed, signed private previews, edge-case fixtures, Lighthouse 95+
